@@ -91,7 +91,7 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
             opts->numbered = true;
             break;
         case 'h':
-            fprintf(stderr, "%s", help_message);
+            fputs(help_message, stdout);
             exit(EXIT_SUCCESS);
         case 'V':
             printf("bip39 v" PROJECT_VERSION "\n");
