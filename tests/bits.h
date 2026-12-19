@@ -39,7 +39,7 @@ ref_bit_set(uint8_t *buf, int pos, int bit)
         CU_assertImplementation(ok_, __LINE__, msg_, __FILE__, "", CU_FALSE); \
     } while (0)
 
-void
+static void
 test__bits(void)
 {
     CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);

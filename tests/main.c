@@ -14,7 +14,7 @@
         goto finish;
 
 int
-main()
+main(void)
 {
     CU_pSuite pSuite = NULL;
 

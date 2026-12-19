@@ -2,7 +2,7 @@
 
 #include <CUnit/Basic.h>
 
-void
+static void
 test__wordlist(void)
 {
     const wordlist_t *w;

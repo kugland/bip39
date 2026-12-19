@@ -33,21 +33,21 @@ option_exit_status(const char *option, const char *path)
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
-#define TEST_BITS(x)                                                    \
-    {                                                                   \
-        opts_t opts;                                                    \
-        opts_from_cmdline(3, (char *[]) { "bips39", "-b", #x }, &opts); \
-        CU_ASSERT_EQUAL(opts.bits, x);                                  \
+#define TEST_BITS(x)                                                 \
+    {                                                                \
+        opts_t o;                                                    \
+        opts_from_cmdline(3, (char *[]) { "bips39", "-b", #x }, &o); \
+        CU_ASSERT_EQUAL(o.bits, x);                                  \
     }
 
-#define TEST_LANG(x)                                                   \
-    {                                                                  \
-        opts_t opts;                                                   \
-        opts_from_cmdline(3, (char *[]) { "bips39", "-l", x }, &opts); \
-        CU_ASSERT_STRING_EQUAL(opts.lang, x);                          \
+#define TEST_LANG(x)                                                \
+    {                                                               \
+        opts_t o;                                                   \
+        opts_from_cmdline(3, (char *[]) { "bips39", "-l", x }, &o); \
+        CU_ASSERT_STRING_EQUAL(o.lang, x);                          \
     }
 
-void
+static void
 test__opts(void)
 {
     opts_t opts;

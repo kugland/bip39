@@ -58,7 +58,7 @@ print_phrase_capture(const char *lang, bool numbered, const char **phrase,
         for (size_t i = 0; i < nwords; i++) CU_ASSERT_PTR_NULL(phrase[i]); \
     }
 
-void
+static void
 test__print(void)
 {
     TEST_PRINT("en", false, "abandon ability able\n", "abandon", "ability",

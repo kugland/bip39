@@ -36,7 +36,7 @@
 
 /* Entropy 00 01 02 ... (not official vectors; they cover the 160- and
    224-bit sizes and were cross-checked against python-mnemonic) */
-void
+static void
 test__bip39(void)
 {
     CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
@@ -101,7 +101,7 @@ hex_nibble(char c)
 }
 
 /* Official BIP-0039 test vectors (see vectors.h) */
-void
+static void
 test__bip39_vectors(void)
 {
     CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
