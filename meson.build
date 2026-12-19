@@ -25,7 +25,6 @@ build_args = ['-Wno-overlength-strings']
 project_dependencies = [ dependency('libsodium') ]
 
 build_args += [
-    '-DPROJECT_NAME="' + meson.project_name() + '"',
     '-DPROJECT_VERSION="' + meson.project_version() + '"',
 ]
 
