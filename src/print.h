@@ -35,7 +35,8 @@ SOFTWARE.
     @param numbered Whether to number the words in the mnemonic phrase
     @param phrase   Pointers to the words of the mnemonic phrase
 
-    @return 0 on success, -1 on error
+    @return 0 on success, -1 on error (with errno set). Phrases longer than
+            24 words are rejected with EINVAL before anything is printed.
 
 */
 int print_phrase(const char *lang, bool numbered, const char **phrase);

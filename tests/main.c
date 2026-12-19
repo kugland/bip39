@@ -1,6 +1,7 @@
 #include "bip39.h"
 #include "bits.h"
 #include "opts.h"
+#include "print.h"
 #include "wordlist.h"
 
 #include <stdint.h>
@@ -33,6 +34,7 @@ main()
     ADD_TEST(bits);
     ADD_TEST(wordlist);
     ADD_TEST(bip39);
+    ADD_TEST(print);
 
     /* Run all tests using the CUnit Basic interface */
     CU_basic_set_mode(CU_BRM_VERBOSE);

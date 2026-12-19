@@ -22,22 +22,49 @@ SOFTWARE.
 
 */
 
+#include "print.h"
+
 #include <errno.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <string.h>
 #include <unistd.h>
 #include <sodium.h>
 
-static const char nums[24][5]
+#define MAX_WORDS 24
+
+static const char nums[MAX_WORDS][5]
     = { " 1. ", " 2. ", " 3. ", " 4. ", " 5. ", " 6. ", " 7. ", " 8. ",
         " 9. ", "10. ", "11. ", "12. ", "13. ", "14. ", "15. ", "16. ",
         "17. ", "18. ", "19. ", "20. ", "21. ", "22. ", "23. ", "24. " };
 
-static const char nums_cjk[24][10]
+static const char nums_cjk[MAX_WORDS][10]
     = { "　１　", "　２　", "　３　", "　４　", "　５　", "　６　",
         "　７　", "　８　", "　９　", "１０　", "１１　", "１２　",
         "１３　", "１４　", "１５　", "１６　", "１７　", "１８　",
         "１９　", "２０　", "２１　", "２２　", "２３　", "２４　" };
+
+/* Write all of buf to stdout, retrying on short writes and EINTR.
+   Returns 0 on success, -1 on error (with errno set). */
+static int
+write_all(const char *buf, size_t len)
+{
+    while (len > 0) {
+        ssize_t n = write(STDOUT_FILENO, buf, len);
+        if (n == -1) {
+            if (errno == EINTR)
+                continue;
+            return -1;
+        }
+        if (n == 0) {
+            errno = EIO;
+            return -1;
+        }
+        buf += n;
+        len -= (size_t)n;
+    }
+    return 0;
+}
 
 int
 print_phrase(const char *lang, bool numbered, const char **phrase)
@@ -47,25 +74,33 @@ print_phrase(const char *lang, bool numbered, const char **phrase)
     bool cjk = strcmp(lang, "ja") == 0 || strcmp(lang, "ko") == 0
             || strcmp(lang, "zh_cn") == 0 || strcmp(lang, "zh_tw") == 0;
 
+    /* Refuse phrases longer than the number table, before printing anything */
+    for (int i = 0; phrase[i]; i++) {
+        if (i >= MAX_WORDS) {
+            errno = EINVAL;
+            return -1;
+        }
+    }
+
     for (int i = 0; phrase[i]; i++) {
         if (i > 0) {
             /* Add a space between words */
             const char *pre = numbered ? "\n" : (cjk ? "　" : " ");
-            if (write(STDOUT_FILENO, pre, strlen(pre)) == -1)
+            if (write_all(pre, strlen(pre)) == -1)
                 return -1;
         }
         if (numbered) {
             /* Print the word number */
             const char *num = !cjk ? nums[i] : nums_cjk[i];
-            if (write(STDOUT_FILENO, num, strlen(num)) == -1)
+            if (write_all(num, strlen(num)) == -1)
                 return -1;
         }
         /* Print the word */
-        if (write(STDOUT_FILENO, phrase[i], strlen(phrase[i])) == -1)
-            return 1;
+        if (write_all(phrase[i], strlen(phrase[i])) == -1)
+            return -1;
         sodium_memzero(&phrase[i], sizeof(phrase[i]));
     }
-    if (write(STDOUT_FILENO, "\n", 1) == -1) /* Final newline */
+    if (write_all("\n", 1) == -1) /* Final newline */
         return -1;
 
     return 0;
