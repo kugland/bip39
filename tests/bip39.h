@@ -1,8 +1,10 @@
 #include "../src/bip39.h"
+#include "vectors.h"
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <CUnit/Basic.h>
 #include <sodium.h>
 
@@ -85,4 +87,56 @@ test__bip39(void)
                "cuidado", "baioneta", "abotoar", "joia", "dever", "informal",
                "argola", "peneira", "aditivo", "celebrar", "ouvido", "amarelo",
                "gritaria", "toalha");
+}
+
+static unsigned
+hex_nibble(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    CU_FAIL_FATAL("invalid hex digit in test vector");
+    return 0;
+}
+
+/* Official BIP-0039 test vectors (see vectors.h) */
+void
+test__bip39_vectors(void)
+{
+    CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
+
+    for (size_t v = 0; v < sizeof(bip39_vectors) / sizeof(bip39_vectors[0]);
+         v++) {
+        const char *hex = bip39_vectors[v].entropy;
+        const size_t ent_bytes = strlen(hex) / 2;
+        uint8_t entropy[32];
+        CU_ASSERT_FATAL(ent_bytes <= sizeof(entropy));
+        for (size_t i = 0; i < ent_bytes; i++)
+            entropy[i]
+                = hex_nibble(hex[2 * i]) << 4 | hex_nibble(hex[2 * i + 1]);
+
+        const char **phrase
+            = bip39_phrase(ent_bytes * 8, bip39_vectors[v].lang, entropy);
+        CU_ASSERT_PTR_NOT_NULL(phrase);
+        if (phrase == NULL)
+            continue;
+
+        /* Join the words with single spaces and compare the whole phrase,
+           which also checks the number of words */
+        char joined[1024] = "";
+        size_t len = 0;
+        for (int i = 0; phrase[i] != NULL; i++) {
+            const size_t wlen = strlen(phrase[i]);
+            CU_ASSERT_FATAL(len + wlen + 2 <= sizeof(joined));
+            if (i > 0)
+                joined[len++] = ' ';
+            memcpy(joined + len, phrase[i], wlen);
+            len += wlen;
+        }
+        joined[len] = '\0';
+        CU_ASSERT_STRING_EQUAL(joined, bip39_vectors[v].phrase);
+
+        sodium_free(phrase);
+    }
 }

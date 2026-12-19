@@ -42,6 +42,7 @@ tests_source_files = project_source_files + [
     'tests/main.c',
     'tests/opts.h',
     'tests/print.h',
+    'tests/vectors.h',
     'tests/wordlist.h',
 ]
 

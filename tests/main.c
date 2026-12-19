@@ -34,6 +34,7 @@ main()
     ADD_TEST(bits);
     ADD_TEST(wordlist);
     ADD_TEST(bip39);
+    ADD_TEST(bip39_vectors);
     ADD_TEST(print);
 
     /* Run all tests using the CUnit Basic interface */
