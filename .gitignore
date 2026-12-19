@@ -4,3 +4,4 @@ tests.out
 bip39
 /result
 /build
+/build-*
