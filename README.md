@@ -71,6 +71,16 @@ ninja -C build install
 * [libsodium](https://libsodium.org/)
 * [CUnit](https://cunit.sourceforge.net/) (for tests)
 
+## Development
+
+With [Nix](https://nixos.org/), `nix develop` (or `nix-shell`) opens a shell
+with all the dependencies, gcc and clang, and `clang-format`. Then `make` builds
+the project and runs the tests, and `make format` formats the sources.
+
+CI checks formatting, builds with gcc and clang with strict warnings treated as
+errors, and runs the tests under AddressSanitizer and UndefinedBehaviorSanitizer
+(see [`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+
 ## Copyright & License
 
 This project was written by André Kugland, and is released under the MIT

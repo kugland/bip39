@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [ '*' ]
+
+permissions:
+  contents: read
+  actions: write # required by cache-nix-action's purge
+
+env:
+  # Warnings on top of meson's warning_level=3 (-Wall -Wextra -Wpedantic).
+  # Builds use -Werror, so any warning fails CI.
+  EXTRA_WARNINGS: >-
+    -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wold-style-definition
+    -Wformat=2 -Wnull-dereference -Wundef -Wpointer-arith
+    -Wimplicit-fallthrough -Wvla -Wredundant-decls
+  ASAN_OPTIONS: abort_on_error=1:detect_leaks=1
+  UBSAN_OPTIONS: halt_on_error=1:abort_on_error=1:print_stacktrace=1
+
+jobs:
+  check:
+    name: "clang-format + gcc/clang builds + tests"
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install Nix
+      uses: DeterminateSystems/nix-installer-action@v22
+
+    - name: Restore and save Nix store
+      uses: nix-community/cache-nix-action@v7
+      with:
+        primary-key: nix-${{ runner.os }}-${{ hashFiles('flake.nix', 'flake.lock', 'package.nix') }}
+        restore-prefixes-first-match: nix-${{ runner.os }}-
+        purge: true
+        purge-prefixes: nix-${{ runner.os }}-
+        purge-created: 0
+        purge-primary-key: never
+
+    - name: Check formatting with clang-format
+      run: nix develop -c clang-format --dry-run --Werror src/*.[ch] tests/*.[ch]
+
+    # The steps below run even if an earlier one failed, so one push reports
+    # every problem at once.
+    - name: Build and test with gcc (strict warnings, ASan + UBSan)
+      if: ${{ !cancelled() }}
+      run: |
+        nix develop -c env CC=gcc meson setup build-gcc \
+          --buildtype=debugoptimized --warnlevel=3 --werror \
+          -Db_sanitize=address,undefined -Dc_args="$EXTRA_WARNINGS"
+        nix develop -c meson test -C build-gcc --print-errorlogs
+
+    - name: Build and test with clang (strict warnings, ASan + UBSan)
+      if: ${{ !cancelled() }}
+      run: |
+        nix develop -c env CC=clang meson setup build-clang \
+          --buildtype=debugoptimized --warnlevel=3 --werror \
+          -Db_sanitize=address,undefined -Dc_args="$EXTRA_WARNINGS"
+        nix develop -c meson test -C build-clang --print-errorlogs
+
+    - name: Build the Nix package (runs the tests in the Nix sandbox)
+      if: ${{ !cancelled() }}
+      run: nix build -L
