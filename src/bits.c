@@ -26,7 +26,6 @@ SOFTWARE.
 
 #include <assert.h>
 #include <stdint.h>
-#include <endian.h>
 
 uintmax_t
 bits_get(int start, int count, const uint8_t *bits)
