@@ -1,5 +1,9 @@
 # bip39
 
+[![Release](https://img.shields.io/github/v/release/kugland/bip39)](https://github.com/kugland/bip39/releases/latest)
+[![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/kugland/bip39/.github%2Fworkflows%2Fci.yml)](https://github.com/kugland/bip39/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/kugland/bip39)](./LICENSE)
+
 A command-line tool to generate BIP-0039[^BIP0039] mnemonic phrases.
 
 [^BIP0039]: BIP-0039 is a proposed standard for generating mnemonic phrases from
