@@ -28,6 +28,7 @@ SOFTWARE.
 #include "wordlist.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -37,6 +38,12 @@ SOFTWARE.
 const char **
 bip39_phrase(size_t ent_bits, const char *lang, const uint8_t *ent)
 {
+    /* BIP-0039 allows 128 to 256 bits of entropy, in multiples of 32 */
+    if (ent_bits < 128 || ent_bits > 256 || ent_bits % 32 != 0) {
+        errno = EINVAL;
+        return NULL;
+    }
+
     const int ent_bytes = ent_bits >> 3;
     const int cs_bits = ent_bits >> 5;
     const int entcs_bits = ent_bits + cs_bits;
@@ -46,8 +53,10 @@ bip39_phrase(size_t ent_bits, const char *lang, const uint8_t *ent)
     /* Allocate all the memory we need, so we can fail fast in case of
        allocation failure */
     const char *words[2048] = { 0 };
-    if (!wordlist_get_index(lang, words))
+    if (!wordlist_get_index(lang, words)) {
+        errno = EINVAL;
         return NULL;
+    }
     uint8_t *entcs = sodium_malloc(entcs_bytes);
     const char **phrase = sodium_allocarray(phrase_len + 1, sizeof(char *));
     if (entcs == NULL || phrase == NULL) {

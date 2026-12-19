@@ -35,14 +35,18 @@ SOFTWARE.
     This function generates a BIP-0039 mnemonic phrase from a given entropy
     value, or generates a new entropy value if none is provided.
 
-    @param ent_bits The number of bits of entropy to use.
+    @param ent_bits The number of bits of entropy to use. Must be 128, 160,
+                    192, 224, or 256.
     @param lang     The language of the wordlist to use.
     @param ent      A pointer to the entropy value to use, or NULL to generate
                     a new entropy value. If provided, the entropy value must
                     be ent_bits bits long.
 
     @return A pointer to the generated mnemonic phrase, or NULL if an error
-            occurred. The caller is responsible for freeing the memory.
+            occurred (errno is set to EINVAL for an invalid ent_bits or an
+            unknown language, or ENOMEM on allocation failure). The phrase
+            is a NULL-terminated array of words. The caller is responsible
+            for freeing it with sodium_free().
 
 */
 const char **bip39_phrase(size_t ent_bits, const char *lang,
