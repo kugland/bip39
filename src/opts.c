@@ -60,6 +60,18 @@ const char *help_message
 
 static const char valid_bits[6][4] = { "128", "160", "192", "224", "256", "" };
 
+/* Flush stdout and exit, failing if anything written to it was lost (e.g.
+   stdout is closed or the disk is full). */
+static _Noreturn void
+exit_flushing_stdout(void)
+{
+    if (fflush(stdout) == EOF || ferror(stdout)) {
+        perror("bip39");
+        exit(EXIT_FAILURE);
+    }
+    exit(EXIT_SUCCESS);
+}
+
 void
 opts_from_cmdline(int argc, char *argv[], opts_t *opts)
 {
@@ -92,10 +104,10 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
             break;
         case 'h':
             fputs(help_message, stdout);
-            exit(EXIT_SUCCESS);
+            exit_flushing_stdout();
         case 'V':
-            printf("bip39 v" PROJECT_VERSION "\n");
-            exit(EXIT_SUCCESS);
+            printf("%s v%s\n", "bip39", PROJECT_VERSION);
+            exit_flushing_stdout();
         default:
             goto usage;
         }
@@ -109,8 +121,8 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
     return;
 
 invalid:
-    fprintf(stderr, "%s: invalid argument for option '%c' -- '%s'.\n",
-            "bip39", opt, optarg);
+    fprintf(stderr, "%s: invalid argument for option '%c' -- '%s'.\n", "bip39",
+            opt, optarg);
 
 usage:
     fprintf(stderr, "Try '%s -h' for more information.\n", "bip39");

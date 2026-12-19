@@ -1,6 +1,37 @@
 #include "../src/opts.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <fcntl.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <CUnit/Basic.h>
+
+/* Parse the command line `bip39 <option>` in a child process with stdout
+   redirected to `path` (and stderr silenced). For options that exit (-h, -V),
+   returns the child's exit status, or -1 if it didn't exit normally. */
+static int
+option_exit_status(const char *option, const char *path)
+{
+    fflush(stdout);
+    fflush(stderr);
+    pid_t pid = fork();
+    CU_ASSERT_FATAL(pid != -1);
+    if (pid == 0) {
+        int out = open(path, O_WRONLY);
+        int null = open("/dev/null", O_WRONLY);
+        if (out == -1 || null == -1 || dup2(out, STDOUT_FILENO) == -1
+            || dup2(null, STDERR_FILENO) == -1)
+            _exit(127);
+        opts_t opts;
+        opts_from_cmdline(2, (char *[]) { "bip39", (char *)option, NULL },
+                          &opts);
+        _exit(126); /* not reached: -h and -V always exit */
+    }
+    int status;
+    CU_ASSERT_FATAL(waitpid(pid, &status, 0) == pid);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
 
 #define TEST_BITS(x)                                                    \
     {                                                                   \
@@ -41,4 +72,13 @@ test__opts(void)
     TEST_LANG("ko");
     TEST_LANG("zh_cn");
     TEST_LANG("zh_tw");
+
+    /* -h and -V succeed when their output is written, and fail when it can't
+       be */
+    CU_ASSERT_EQUAL(option_exit_status("-h", "/dev/null"), EXIT_SUCCESS);
+    CU_ASSERT_EQUAL(option_exit_status("-V", "/dev/null"), EXIT_SUCCESS);
+    if (access("/dev/full", W_OK) == 0) {
+        CU_ASSERT_EQUAL(option_exit_status("-h", "/dev/full"), EXIT_FAILURE);
+        CU_ASSERT_EQUAL(option_exit_status("-V", "/dev/full"), EXIT_FAILURE);
+    }
 }
