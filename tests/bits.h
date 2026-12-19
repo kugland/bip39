@@ -1,6 +1,9 @@
 #include "../src/bits.h"
 
+#include <inttypes.h>
+#include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 #include <CUnit/Basic.h>
 #include <sodium.h>
@@ -18,6 +21,23 @@ ref_bit_set(uint8_t *buf, int pos, int bit)
     buf[pos >> 3] &= ~(1 << (7 - (pos & 7)));
     buf[pos >> 3] |= (bit & 1) << (7 - (pos & 7));
 }
+
+/* Like CU_ASSERT, but a failure report includes the random inputs of the case
+   (start, count, value, and the buffer before bits_set), so it can be
+   reproduced. */
+#define ASSERT_BITS_CASE(cond, what, bit)                                     \
+    do {                                                                      \
+        const bool ok_ = (cond);                                              \
+        char msg_[192] = what;                                                \
+        if (!ok_)                                                             \
+            snprintf(msg_, sizeof(msg_),                                      \
+                     what " (start=%d count=%d value=0x%016" PRIx64           \
+                          " buf=%02x%02x%02x%02x%02x%02x%02x%02x bit=%d)",    \
+                     start, count, value, before[0], before[1], before[2],    \
+                     before[3], before[4], before[5], before[6], before[7],   \
+                     (bit));                                                  \
+        CU_assertImplementation(ok_, __LINE__, msg_, __FILE__, "", CU_FALSE); \
+    } while (0)
 
 void
 test__bits(void)
@@ -70,16 +90,22 @@ test__bits(void)
 
                     const uint64_t mask
                         = count == 64 ? UINT64_MAX : (1ULL << count) - 1;
-                    CU_ASSERT_EQUAL(bits_get(start, count, buf), value & mask);
+                    ASSERT_BITS_CASE(bits_get(start, count, buf)
+                                         == (value & mask),
+                                     "bits_get(bits_set(...)) != value", -1);
 
-                    for (int i = 0; i < 64; i++) {
+                    int bad_bit = -1;
+                    for (int i = 0; i < 64 && bad_bit == -1; i++) {
                         int expect;
                         if (i < start || i >= start + count)
                             expect = ref_bit_get(before, i);
                         else
                             expect = (value >> (start + count - 1 - i)) & 1;
-                        CU_ASSERT_EQUAL(ref_bit_get(buf, i), expect);
+                        if (ref_bit_get(buf, i) != expect)
+                            bad_bit = i;
                     }
+                    ASSERT_BITS_CASE(bad_bit == -1,
+                                     "bits_set wrote a wrong bit", bad_bit);
                 }
             }
         }
