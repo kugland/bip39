@@ -130,8 +130,9 @@ nfkd(const char *s, size_t len)
 static bool
 is_separator(utf8proc_int32_t cp)
 {
-    return cp == '\t' || cp == '\n' || cp == '\r'
-        || utf8proc_category(cp) == UTF8PROC_CATEGORY_ZS;
+    /* Unicode White_Space: TAB, LF, VT, FF, CR, NEL, LS and PS, plus Zs */
+    return (cp >= 0x09 && cp <= 0x0D) || cp == 0x85 || cp == 0x2028
+        || cp == 0x2029 || utf8proc_category(cp) == UTF8PROC_CATEGORY_ZS;
 }
 
 /* Split the NUL-terminated UTF-8 string `s` into words in place, writing

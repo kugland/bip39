@@ -239,6 +239,11 @@ test__bip39_check_separators(void)
 
     static const char *const seps[] = {
         "\t",           /* tab */
+        "\v",           /* U+000B VERTICAL TAB */
+        "\f",           /* U+000C FORM FEED */
+        "\xc2\x85",     /* U+0085 NEXT LINE */
+        "\xe2\x80\xa8", /* U+2028 LINE SEPARATOR */
+        "\xe2\x80\xa9", /* U+2029 PARAGRAPH SEPARATOR */
         "  ",           /* two spaces */
         "\xc2\xa0",     /* U+00A0 NO-BREAK SPACE */
         "\xe1\x9a\x80", /* U+1680 OGHAM SPACE MARK (unchanged by NFKD) */
