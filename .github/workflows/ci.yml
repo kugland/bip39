@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [ '*' ]
+    tags: [ 'v*.*.*' ]
 
 permissions:
   contents: read
@@ -29,6 +30,16 @@ jobs:
     - name: Install Nix
       uses: DeterminateSystems/nix-installer-action@v22
 
+    - name: Check the tag matches the meson.build version
+      if: startsWith(github.ref, 'refs/tags/v')
+      run: |
+        meson_ver="v$(sed -En "s/^\s*version\s*:\s*'([^']+)'.*/\1/p" meson.build)"
+        if [[ "$meson_ver" != "$GITHUB_REF_NAME" ]]; then
+          echo "Tag version ($GITHUB_REF_NAME) doesn't match version in meson.build ($meson_ver)"
+          exit 1
+        fi
+        echo "Tag version: $GITHUB_REF_NAME"
+
     - name: Check formatting with clang-format
       run: nix develop -c clang-format --dry-run --Werror src/*.[ch] tests/*.[ch]
 
@@ -53,3 +64,72 @@ jobs:
     - name: Build the Nix package (runs the tests in the Nix sandbox)
       if: ${{ !cancelled() }}
       run: nix build -L
+
+  # Runs on every push so breakage shows up before a release; only tag runs
+  # keep the binaries.
+  static:
+    name: "Static build / ${{ matrix.arch }}"
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install Nix
+      uses: DeterminateSystems/nix-installer-action@v22
+
+    # Built natively, so the tests run in the Nix sandbox on both architectures
+    - name: Build the static binary
+      run: nix build .#bip39-static -L
+
+    - name: Check the binary is static and runs
+      run: |
+        file -L result/bin/bip39
+        file -L result/bin/bip39 | grep -q 'statically linked'
+        ./result/bin/bip39
+
+    - name: Package as archive
+      if: startsWith(github.ref, 'refs/tags/v')
+      run: tar czvf "bip39-Linux-${{ matrix.arch }}-musl.tar.gz" -C result/bin bip39
+
+    - name: Upload build artifact
+      if: startsWith(github.ref, 'refs/tags/v')
+      uses: actions/upload-artifact@v7
+      with:
+        name: bip39-Linux-${{ matrix.arch }}
+        path: bip39-Linux-${{ matrix.arch }}-musl.tar.gz
+        if-no-files-found: error
+
+  draft-release:
+    name: "Draft Release"
+    needs: [check, static]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v8
+      with:
+        pattern: bip39-Linux-*
+        merge-multiple: true
+
+    - name: Generate checksums
+      run: sha256sum bip39-*.tar.gz | tee SHA256SUMS
+
+    - name: Draft GitHub release
+      uses: softprops/action-gh-release@v3
+      with:
+        draft: true
+        files: |
+          bip39-*.tar.gz
+          SHA256SUMS
