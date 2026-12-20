@@ -10,6 +10,8 @@ project_source_files = [
     'src/bip39.h',
     'src/bits.c',
     'src/bits.h',
+    'src/input.c',
+    'src/input.h',
     'src/main.c',
     'src/opts.c',
     'src/opts.h',
@@ -39,6 +41,7 @@ project_target = executable(
 tests_source_files = project_source_files + [
     'tests/bip39.h',
     'tests/bits.h',
+    'tests/input.h',
     'tests/main.c',
     'tests/opts.h',
     'tests/print.h',

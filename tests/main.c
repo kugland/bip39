@@ -1,5 +1,6 @@
 #include "bip39.h"
 #include "bits.h"
+#include "input.h"
 #include "opts.h"
 #include "print.h"
 #include "wordlist.h"
@@ -40,6 +41,11 @@ main(void)
     ADD_TEST(bip39_check_separators);
     ADD_TEST(bip39_check_auto);
     ADD_TEST(bip39_check_errors);
+    ADD_TEST(input_typing);
+    ADD_TEST(input_editing);
+    ADD_TEST(input_finish);
+    ADD_TEST(input_overflow);
+    ADD_TEST(input_wrap);
     ADD_TEST(print);
 
     /* Run all tests using the CUnit Basic interface */
