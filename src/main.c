@@ -36,9 +36,10 @@ SOFTWARE.
 /* Exit status when the user aborts at the prompt (as for SIGINT) */
 #define EXIT_ABORTED 130
 
-/* Stack to wipe after reading and checking a mnemonic: covers the frames of
-   input_read_mnemonic() and bip39_check() (the deepest, check_lang(), holds
-   a 16 KiB wordlist index), with room to spare */
+/* Stack to wipe after generating or checking a mnemonic: covers the frames of
+   bip39_phrase() and print_phrase(), or of input_read_mnemonic() and
+   bip39_check(), the deepest of which hold a 16 KiB wordlist index, with
+   room to spare */
 #define STACK_WIPE_BYTES (64 * 1024)
 
 /* Read a mnemonic, check it, and report. Returns the exit status. */
@@ -137,10 +138,14 @@ main(int argc, char *argv[])
         goto failure;
 
     sodium_free(phrase);
+    /* Wipe what generating and printing left on the stack (word indices,
+       pointers to the words) */
+    sodium_stackzero(STACK_WIPE_BYTES);
     return EXIT_SUCCESS;
 
 failure:
     sodium_free(phrase);
     perror("bip39");
+    sodium_stackzero(STACK_WIPE_BYTES);
     return EXIT_FAILURE;
 }
