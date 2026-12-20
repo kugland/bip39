@@ -89,4 +89,32 @@ void input_init(input_state_t *st, char *buf, size_t cap, size_t width,
 */
 input_action_t input_feed(input_state_t *st, unsigned char c);
 
+/** @brief Result of input_read_mnemonic(). */
+typedef enum {
+    INPUT_READ_OK,       /**< A line was read. */
+    INPUT_READ_ERROR,    /**< I/O error (errno is set). */
+    INPUT_READ_ABORTED,  /**< The user aborted at the prompt. */
+    INPUT_READ_TOO_LONG, /**< The line didn't fit in the buffer. */
+} input_read_t;
+
+/**
+
+    @brief Read a mnemonic phrase.
+
+    If stdin is a terminal, prompts on the controlling terminal and echoes
+    '*' for each character typed (see input_feed()). The terminal settings
+    are restored before returning, and also if SIGHUP, SIGINT or SIGTERM
+    arrives meanwhile, in which case the buffer is wiped and the signal is
+    raised again. Otherwise reads one line from stdin, without a prompt,
+    dropping the line ending.
+
+    @param buf Where the phrase goes (not NUL-terminated).
+    @param cap Size of buf.
+    @param len Set to the number of bytes read.
+
+    @return INPUT_READ_OK, or why no phrase was read.
+
+*/
+input_read_t input_read_mnemonic(char *buf, size_t cap, size_t *len);
+
 #endif /* BIPS39_INPUT_H */

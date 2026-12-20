@@ -24,10 +24,17 @@ SOFTWARE.
 
 #include "input.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
+#include <fcntl.h>
+#include <termios.h>
+#include <unistd.h>
 #include <sodium.h>
+#include <sys/ioctl.h>
 
 static bool
 is_continuation(unsigned char c)
@@ -170,4 +177,168 @@ input_feed(input_state_t *st, unsigned char c)
             append(st, c);
         return INPUT_CONTINUE;
     }
+}
+
+/* Read one byte, retrying on EINTR. Returns 1, 0 at end of file, or -1. */
+static int
+read_byte(int fd, unsigned char *c)
+{
+    for (;;) {
+        const ssize_t n = read(fd, c, 1);
+        if (n == -1 && errno == EINTR)
+            continue;
+        return (int)n;
+    }
+}
+
+/* input_echo_fn writing to the fd pointed to by ctx. Errors are ignored:
+   the echo is cosmetic. */
+static void
+write_echo(void *ctx, const char *s, size_t n)
+{
+    const int fd = *(const int *)ctx;
+    while (n > 0) {
+        const ssize_t w = write(fd, s, n);
+        if (w == -1 && errno == EINTR)
+            continue;
+        if (w <= 0)
+            return;
+        s += w;
+        n -= (size_t)w;
+    }
+}
+
+/* Read up to a newline or end of file; no prompt, no echo */
+static input_read_t
+read_line(int fd, char *buf, size_t cap, size_t *len)
+{
+    size_t n = 0;
+    for (;;) {
+        unsigned char c;
+        const int r = read_byte(fd, &c);
+        if (r == -1)
+            return INPUT_READ_ERROR;
+        if (r == 0 || c == '\n')
+            break;
+        if (n == cap)
+            return INPUT_READ_TOO_LONG;
+        buf[n++] = (char)c;
+    }
+    if (n > 0 && buf[n - 1] == '\r')
+        n--;
+    *len = n;
+    return INPUT_READ_OK;
+}
+
+/* What the signal handler restores and wipes */
+static int tty_fd = -1;
+static struct termios tty_saved;
+static char *wipe_buf;
+static size_t wipe_cap;
+
+static const int caught_signals[] = { SIGHUP, SIGINT, SIGTERM };
+#define N_CAUGHT (sizeof(caught_signals) / sizeof(caught_signals[0]))
+
+static void
+restore_and_reraise(int sig)
+{
+    tcsetattr(tty_fd, TCSAFLUSH, &tty_saved);
+    sodium_memzero(wipe_buf, wipe_cap);
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void
+restore_signals(const struct sigaction old[N_CAUGHT])
+{
+    for (size_t i = 0; i < N_CAUGHT; i++)
+        sigaction(caught_signals[i], &old[i], NULL);
+}
+
+/* Read with a masked prompt: `in` is the terminal, `out` gets the echo */
+static input_read_t
+read_tty(int in, int out, char *buf, size_t cap, size_t *len)
+{
+    if (tcgetattr(in, &tty_saved) == -1)
+        return INPUT_READ_ERROR;
+    struct termios raw = tty_saved;
+    /* No echo, byte at a time, and Ctrl-C/Ctrl-Z arrive as bytes */
+    raw.c_lflag &= ~(tcflag_t)(ECHO | ICANON | IEXTEN | ISIG);
+    raw.c_cc[VMIN] = 1;
+    raw.c_cc[VTIME] = 0;
+
+    tty_fd = in;
+    wipe_buf = buf;
+    wipe_cap = cap;
+    struct sigaction sa, old[N_CAUGHT];
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = restore_and_reraise;
+    sigemptyset(&sa.sa_mask);
+    for (size_t i = 0; i < N_CAUGHT; i++)
+        sigaction(caught_signals[i], &sa, &old[i]);
+
+    if (tcsetattr(in, TCSAFLUSH, &raw) == -1) {
+        const int saved_errno = errno;
+        restore_signals(old);
+        errno = saved_errno;
+        return INPUT_READ_ERROR;
+    }
+
+    size_t width = 0;
+    struct winsize ws;
+    if (ioctl(out, TIOCGWINSZ, &ws) == 0)
+        width = ws.ws_col;
+
+    input_state_t st;
+    input_init(&st, buf, cap, width, strlen(INPUT_PROMPT), write_echo, &out);
+    write_echo(&out, INPUT_PROMPT, strlen(INPUT_PROMPT));
+
+    input_read_t ret;
+    for (;;) {
+        unsigned char c;
+        const int r = read_byte(in, &c);
+        if (r == -1) {
+            ret = INPUT_READ_ERROR;
+            break;
+        }
+        if (r == 0) { /* the terminal went away */
+            ret = INPUT_READ_ABORTED;
+            break;
+        }
+        const input_action_t action = input_feed(&st, c);
+        if (action == INPUT_DONE) {
+            ret = st.overflow ? INPUT_READ_TOO_LONG : INPUT_READ_OK;
+            break;
+        }
+        if (action == INPUT_ABORT) {
+            ret = INPUT_READ_ABORTED;
+            break;
+        }
+    }
+    *len = st.len;
+
+    const int saved_errno = errno;
+    tcsetattr(in, TCSAFLUSH, &tty_saved);
+    restore_signals(old);
+    errno = saved_errno;
+    return ret;
+}
+
+input_read_t
+input_read_mnemonic(char *buf, size_t cap, size_t *len)
+{
+    *len = 0;
+    if (!isatty(STDIN_FILENO))
+        return read_line(STDIN_FILENO, buf, cap, len);
+
+    /* Like getpass(): use the controlling terminal directly, so the prompt
+       shows even if stdout or stderr is redirected */
+    const int fd = open("/dev/tty", O_RDWR | O_CLOEXEC);
+    if (fd == -1)
+        return read_tty(STDIN_FILENO, STDERR_FILENO, buf, cap, len);
+    const input_read_t ret = read_tty(fd, fd, buf, cap, len);
+    const int saved_errno = errno;
+    close(fd);
+    errno = saved_errno;
+    return ret;
 }

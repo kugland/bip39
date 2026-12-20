@@ -59,3 +59,6 @@ tests_target = executable(
 )
 
 test('basic', tests_target)
+
+test('check-cli', find_program('sh'),
+     args : [files('tests/check-cli.sh'), project_target])

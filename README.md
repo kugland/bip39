@@ -4,7 +4,7 @@
 [![GitHub Actions Workflow Status](https://img.shields.io/github/actions/workflow/status/kugland/bip39/.github%2Fworkflows%2Fci.yml)](https://github.com/kugland/bip39/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/kugland/bip39)](./LICENSE)
 
-A command-line tool to generate BIP-0039[^BIP0039] mnemonic phrases.
+A command-line tool to generate and check BIP-0039[^BIP0039] mnemonic phrases.
 
 [^BIP0039]: BIP-0039 is a proposed standard for generating mnemonic phrases from
 a random number to create deterministic keys for wallets. *The standard was
@@ -16,6 +16,8 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
 ## Usage
 
 `bip39 [OPTIONS]`
+
+`bip39 -c [-l LANG]`
 
 ### Options
 
@@ -32,8 +34,23 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
     (Portuguese), **zh_cn** (Simplified Chinese), and **zh_tw** (Traditional
     Chinese).
 
+    With **-c**, only this language is checked.
+
   * **-n**:
     Add a number to each word in the mnemonic phrase.
+
+  * **-c**:
+    Check a mnemonic phrase instead of generating one: every word must be in
+    the word list, and the checksum must be valid.
+
+    The phrase is read from the terminal, showing `*` for each character
+    typed, or from standard input if it is not a terminal. Words may be
+    separated by any Unicode space, such as the ideographic space (U+3000).
+    Without **-l**, every language is tried.
+
+    If the phrase is valid, prints `valid (LANG)` and exits with status 0.
+    Otherwise, prints the reason on standard error (never the words
+    themselves) and exits with status 1.
 
   * **-h**:
     Show help message and exit.
