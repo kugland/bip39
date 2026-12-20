@@ -15,13 +15,25 @@
       ];
       perSystem = {
         pkgs,
+        lib,
         config,
+        system,
         ...
       }: {
-        packages = {
-          bip39 = pkgs.callPackage ./package.nix {};
-          default = config.packages.bip39;
-        };
+        packages =
+          {
+            bip39 = pkgs.callPackage ./package.nix {};
+            default = config.packages.bip39;
+          }
+          # Fully static and linked against musl: the release binaries.
+          # Stripped of all symbols, not just debug info (the default).
+          # Tests `system` rather than pkgs, so listing the packages doesn't
+          # import nixpkgs, which throws on x86_64-darwin.
+          // lib.optionalAttrs (lib.hasSuffix "-linux" system) {
+            bip39-static = (pkgs.pkgsStatic.callPackage ./package.nix {}).overrideAttrs {
+              stripAllList = ["bin"];
+            };
+          };
         apps = {
           bip39 = {
             type = "app";
