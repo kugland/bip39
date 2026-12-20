@@ -1,0 +1,95 @@
+name: Release
+
+on:
+  push:
+    tags: [ 'v*.*.*' ]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: "Check the tag matches the meson.build version"
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Compare versions
+      run: |
+        meson_ver="v$(sed -En "s/^\s*version\s*:\s*'([^']+)'.*/\1/p" meson.build)"
+        if [[ "$meson_ver" != "$GITHUB_REF_NAME" ]]; then
+          echo "Tag version ($GITHUB_REF_NAME) doesn't match version in meson.build ($meson_ver)"
+          exit 1
+        fi
+        echo "Tag version: $GITHUB_REF_NAME"
+
+  ci:
+    name: "CI"
+    uses: ./.github/workflows/ci.yml
+
+  static:
+    name: "Static build / ${{ matrix.arch }}"
+    needs: [version]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    - name: Install Nix
+      uses: DeterminateSystems/nix-installer-action@v22
+
+    # Built natively, so the tests run in the Nix sandbox on both architectures
+    - name: Build the static binary
+      run: nix build .#bip39-static -L
+
+    - name: Check the binary is static and runs
+      run: |
+        file -L result/bin/bip39
+        file -L result/bin/bip39 | grep -q 'statically linked'
+        ./result/bin/bip39
+
+    - name: Package as archive
+      run: tar czvf "bip39-Linux-${{ matrix.arch }}-musl.tar.gz" -C result/bin bip39
+
+    - name: Upload build artifact
+      uses: actions/upload-artifact@v7
+      with:
+        name: bip39-Linux-${{ matrix.arch }}
+        path: bip39-Linux-${{ matrix.arch }}-musl.tar.gz
+        if-no-files-found: error
+
+  draft-release:
+    name: "Draft Release"
+    needs: [version, ci, static]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v8
+      with:
+        pattern: bip39-Linux-*
+        merge-multiple: true
+
+    - name: Generate checksums
+      run: sha256sum bip39-*.tar.gz | tee SHA256SUMS
+
+    - name: Draft GitHub release
+      uses: softprops/action-gh-release@v3
+      with:
+        draft: true
+        files: |
+          bip39-*.tar.gz
+          SHA256SUMS
