@@ -31,6 +31,7 @@ main(void)
 
     /* Add the tests to the suite */
     ADD_TEST(opts);
+    ADD_TEST(opts_check);
     ADD_TEST(bits);
     ADD_TEST(wordlist);
     ADD_TEST(bip39);
