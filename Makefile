@@ -1,17 +1,19 @@
 all: build test
 
-build: .PHONY
+build/build.ninja:
 	meson setup build
+
+build: build/build.ninja .PHONY
 	meson compile -C build
 
 test: build
-	./build/bip39_tests
+	meson test -C build --print-errorlogs
 
 clean:
 	rm -rf build
 
-format:
-	clang-format -i src/*.[ch] tests/*.[ch]
+format: build/build.ninja
+	meson compile -C build --ninja-args=clang-format
 
 mkwordlists:
 	./mkwordlists.pl
