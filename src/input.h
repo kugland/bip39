@@ -52,6 +52,9 @@ typedef struct {
     size_t stars;       /**< Stars on screen: one per code point. */
     bool overflow;      /**< Input was dropped because buf was full. */
     int esc;            /**< 0: normal, 1: after ESC, 2: in CSI/SS3. */
+    char csi[8];        /**< Parameter bytes of the CSI being read. */
+    size_t csi_len;     /**< Bytes in csi (extra ones are dropped). */
+    bool paste;         /**< Inside a bracketed paste: Enter is a space. */
     size_t width;       /**< Terminal width in columns, 0 if unknown. */
     size_t prompt_len;  /**< Columns taken by the prompt. */
     input_echo_fn echo; /**< Where echo output goes. */
@@ -82,6 +85,8 @@ void input_init(input_state_t *st, char *buf, size_t cap, size_t width,
     Backspace (DEL or Ctrl-H) removes the last code point, Ctrl-U clears the
     line, Enter finishes, Ctrl-C aborts, and Ctrl-D aborts on empty input.
     Escape sequences and other control characters are ignored; tab is kept.
+    Between the bracketed paste markers (ESC [ 200 ~ and ESC [ 201 ~), line
+    breaks are stored as spaces instead of finishing the line.
     Input past `cap` is dropped with a bell and sets `overflow`.
 
     @return What the caller should do next.
@@ -105,8 +110,9 @@ typedef enum {
     '*' for each character typed (see input_feed()). The terminal settings
     are restored before returning, and also if SIGHUP, SIGINT or SIGTERM
     arrives meanwhile, in which case the buffer is wiped and the signal is
-    raised again. Otherwise reads one line from stdin, without a prompt,
-    dropping the line ending.
+    raised again. Bracketed paste is enabled while prompting, so a multi-line
+    paste is joined with spaces on terminals that support it. Otherwise reads
+   one line from stdin, without a prompt, dropping the line ending.
 
     @param buf Where the phrase goes (not NUL-terminated).
     @param cap Size of buf.

@@ -138,17 +138,32 @@ input_feed(input_state_t *st, unsigned char c)
     /* Swallow escape sequences: ESC [ ... final, ESC O final, ESC x */
     if (st->esc == 1) {
         st->esc = (c == '[' || c == 'O') ? 2 : 0;
+        st->csi_len = 0;
         return INPUT_CONTINUE;
     }
     if (st->esc == 2) {
-        if (c >= 0x40 && c <= 0x7E)
+        if (c >= 0x20 && c <= 0x3F) {
+            if (st->csi_len < sizeof(st->csi))
+                st->csi[st->csi_len++] = (char)c;
+        } else if (c >= 0x40 && c <= 0x7E) {
             st->esc = 0;
+            if (c == '~' && st->csi_len == 3) {
+                if (memcmp(st->csi, "200", 3) == 0)
+                    st->paste = true;
+                else if (memcmp(st->csi, "201", 3) == 0)
+                    st->paste = false;
+            }
+        }
         return INPUT_CONTINUE;
     }
 
     switch (c) {
     case '\r':
     case '\n':
+        if (st->paste) {
+            append(st, ' ');
+            return INPUT_CONTINUE;
+        }
         emit(st, "\n", 1);
         return INPUT_DONE;
     case 0x03: /* Ctrl-C */
@@ -232,9 +247,14 @@ read_line(int fd, char *buf, size_t cap, size_t *len)
 
 /* What the signal handler restores and wipes */
 static int tty_fd = -1;
+static int tty_out_fd = -1;
 static struct termios tty_saved;
 static char *wipe_buf;
 static size_t wipe_cap;
+
+/* Enable and disable bracketed paste */
+#define PASTE_ON "\x1b[?2004h"
+#define PASTE_OFF "\x1b[?2004l"
 
 static const int caught_signals[] = { SIGHUP, SIGINT, SIGTERM };
 #define N_CAUGHT (sizeof(caught_signals) / sizeof(caught_signals[0]))
@@ -242,6 +262,8 @@ static const int caught_signals[] = { SIGHUP, SIGINT, SIGTERM };
 static void
 restore_and_reraise(int sig)
 {
+    const ssize_t w = write(tty_out_fd, PASTE_OFF, sizeof(PASTE_OFF) - 1);
+    (void)w;
     tcsetattr(tty_fd, TCSAFLUSH, &tty_saved);
     sodium_memzero(wipe_buf, wipe_cap);
     signal(sig, SIG_DFL);
@@ -268,6 +290,7 @@ read_tty(int in, int out, char *buf, size_t cap, size_t *len)
     raw.c_cc[VTIME] = 0;
 
     tty_fd = in;
+    tty_out_fd = out;
     wipe_buf = buf;
     wipe_cap = cap;
     struct sigaction sa, old[N_CAUGHT];
@@ -292,6 +315,7 @@ read_tty(int in, int out, char *buf, size_t cap, size_t *len)
     input_state_t st;
     input_init(&st, buf, cap, width, strlen(INPUT_PROMPT), write_echo, &out);
     write_echo(&out, INPUT_PROMPT, strlen(INPUT_PROMPT));
+    write_echo(&out, PASTE_ON, strlen(PASTE_ON));
 
     input_read_t ret;
     for (;;) {
@@ -318,6 +342,7 @@ read_tty(int in, int out, char *buf, size_t cap, size_t *len)
     *len = st.len;
 
     const int saved_errno = errno;
+    write_echo(&out, PASTE_OFF, strlen(PASTE_OFF));
     tcsetattr(in, TCSAFLUSH, &tty_saved);
     restore_signals(old);
     errno = saved_errno;

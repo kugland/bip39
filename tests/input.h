@@ -208,3 +208,56 @@ test__input_wrap(void)
     feed(&st, "\x7f");
     CU_ASSERT_STRING_EQUAL(e.s, "\b \b");
 }
+
+/* Bracketed paste: line breaks inside a paste become spaces instead of
+   finishing the input */
+static void
+test__input_paste(void)
+{
+    char buf[64];
+    echo_capture_t e = { .n = 0 };
+    input_state_t st;
+
+    /* A multi-line paste is joined with spaces, and Enter afterwards ends */
+    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    CU_ASSERT_EQUAL(feed(&st,
+                         "\x1b"
+                         "[200~"
+                         "abandon\nabout\r\n"
+                         "\x1b"
+                         "[201~"),
+                    INPUT_CONTINUE);
+    CU_ASSERT_FALSE(st.paste);
+    CU_ASSERT_EQUAL(st.len, 15);
+    CU_ASSERT_EQUAL(memcmp(buf, "abandon about  ", 15), 0);
+    CU_ASSERT_EQUAL(st.stars, 15);
+    CU_ASSERT_EQUAL(feed(&st, "\r"), INPUT_DONE);
+
+    /* Outside a paste, LF still finishes */
+    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    CU_ASSERT_EQUAL(feed(&st, "a\n"), INPUT_DONE);
+
+    /* An unrelated CSI with parameters is swallowed */
+    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    CU_ASSERT_EQUAL(feed(&st,
+                         "\x1b"
+                         "[1;5C"),
+                    INPUT_CONTINUE);
+    CU_ASSERT_FALSE(st.paste);
+    CU_ASSERT_EQUAL(st.len, 0);
+
+    /* So is one with more parameter bytes than the buffer holds */
+    CU_ASSERT_EQUAL(feed(&st,
+                         "\x1b"
+                         "[2000000000~"),
+                    INPUT_CONTINUE);
+    CU_ASSERT_FALSE(st.paste);
+    CU_ASSERT_EQUAL(st.len, 0);
+
+    /* Ctrl-C aborts inside a paste */
+    CU_ASSERT_EQUAL(feed(&st,
+                         "\x1b"
+                         "[200~"
+                         "ab\x03"),
+                    INPUT_ABORT);
+}
