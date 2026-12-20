@@ -18,6 +18,7 @@ main(void)
 {
     CU_pSuite pSuite = NULL;
     unsigned int failures = 0;
+    CU_ErrorCode err = CUE_SUCCESS;
 
     /* initialize the CUnit test registry */
     if (CUE_SUCCESS != CU_initialize_registry())
@@ -25,10 +26,8 @@ main(void)
 
     /* add a suite to the registry */
     pSuite = CU_add_suite("bip39", NULL, NULL);
-    if (NULL == pSuite) {
-        CU_cleanup_registry();
-        return CU_get_error();
-    }
+    if (NULL == pSuite)
+        goto finish;
 
     /* Add the tests to the suite */
     ADD_TEST(opts);
@@ -49,6 +48,7 @@ main(void)
     failures = CU_get_number_of_failures();
 
 finish:
+    err = CU_get_error();
     CU_cleanup_registry();
-    return failures > 0 ? 1 : CU_get_error();
+    return failures > 0 ? 1 : (int)err;
 }
