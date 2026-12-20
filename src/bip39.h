@@ -76,7 +76,8 @@ typedef struct {
 
     The phrase is normalized to NFKD, so composed and decomposed input both
     match. Words are separated by any Unicode space (category Zs), tab, CR or
-    LF. Every word must be in the wordlist, and the checksum must be valid.
+    LF. A NUL byte in the input is reported as BIP39_CHECK_BAD_UTF8. Every word
+   must be in the wordlist, and the checksum must be valid.
 
     @param mnemonic The phrase, in UTF-8 (need not be NUL-terminated).
     @param len      Length of the phrase in bytes.

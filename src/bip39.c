@@ -219,6 +219,12 @@ bip39_check(const char *mnemonic, size_t len, const char *lang,
         return -1;
     }
 
+    /* A NUL would end the word scan early and hide the bytes after it */
+    if (memchr(mnemonic, '\0', len) != NULL) {
+        res->status = BIP39_CHECK_BAD_UTF8;
+        return 0;
+    }
+
     char *norm = nfkd(mnemonic, len);
     if (norm == NULL) {
         if (errno != EILSEQ)

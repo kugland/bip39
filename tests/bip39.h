@@ -362,6 +362,17 @@ test__bip39_check_errors(void)
         "en");
     CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_CHECKSUM);
 
+    /* A NUL byte is rejected, not treated as the end of the input */
+    r = (bip39_check_result_t) { .status = BIP39_CHECK_OK };
+    CU_ASSERT_EQUAL(bip39_check(ABOUT_12 "\0garbage",
+                                sizeof(ABOUT_12 "\0garbage") - 1, NULL, &r),
+                    0);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_UTF8);
+    r = (bip39_check_result_t) { .status = BIP39_CHECK_OK };
+    CU_ASSERT_EQUAL(
+        bip39_check(ABOUT_12 "\0", sizeof(ABOUT_12 "\0") - 1, NULL, &r), 0);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_UTF8);
+
     /* Invalid UTF-8 */
     r = check_str("abandon \xff", NULL);
     CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_UTF8);
