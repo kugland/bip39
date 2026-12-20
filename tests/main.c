@@ -17,6 +17,7 @@ int
 main(void)
 {
     CU_pSuite pSuite = NULL;
+    unsigned int failures = 0;
 
     /* initialize the CUnit test registry */
     if (CUE_SUCCESS != CU_initialize_registry())
@@ -45,8 +46,9 @@ main(void)
     /* Run all tests using the CUnit Basic interface */
     CU_basic_set_mode(CU_BRM_VERBOSE);
     CU_basic_run_tests();
+    failures = CU_get_number_of_failures();
 
 finish:
     CU_cleanup_registry();
-    return CU_get_error();
+    return failures > 0 ? 1 : CU_get_error();
 }
