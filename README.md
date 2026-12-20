@@ -44,13 +44,21 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
     the word list, and the checksum must be valid.
 
     The phrase is read from the terminal, showing `*` for each character
-    typed, or from standard input if it is not a terminal. Words may be
-    separated by any Unicode space, such as the ideographic space (U+3000).
-    Without **-l**, every language is tried.
+    typed, or from standard input if it is not a terminal (only the first
+    line is read). Words may be separated by any Unicode white space, such
+    as the ideographic space (U+3000). Without **-l**, every language is
+    tried.
 
-    If the phrase is valid, prints `valid (LANG)` and exits with status 0.
-    Otherwise, prints the reason on standard error (never the words
-    themselves) and exits with status 1.
+    If the phrase is valid, prints `valid (LANG)`, listing every language
+    that accepts it if there is more than one (e.g. `valid (zh_cn, zh_tw)`),
+    and exits with status 0. Otherwise, prints the reason on standard error
+    (never the words themselves) and exits with status 1. If the prompt is
+    aborted (Ctrl-C), the exit status is 130. **-b** and **-n** can't be
+    combined with **-c**.
+
+    Warning: typing the phrase on the command line (e.g.
+    `echo ... | bip39 -c`) leaves it in your shell history. Prefer the
+    prompt, or redirect from a file (`bip39 -c < file`).
 
   * **-h**:
     Show help message and exit.

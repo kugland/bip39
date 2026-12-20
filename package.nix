@@ -26,7 +26,7 @@ stdenv.mkDerivation {
   buildInputs = [libsodium cunit utf8proc];
   doCheck = true;
   meta = with lib; {
-    description = "Command-line tool to generate BIP-0039 mnemonic phrases";
+    description = "Command-line tool to generate and check BIP-0039 mnemonic phrases";
     homepage = "https://github.com/kugland/bip39";
     license = licenses.mit;
     maintainers = [maintainers.kugland];
