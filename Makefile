@@ -15,7 +15,4 @@ clean:
 format: build/build.ninja
 	meson compile -C build --ninja-args=clang-format
 
-mkwordlists:
-	./mkwordlists.pl
-
 .PHONY:

@@ -50,8 +50,6 @@
             clang
             # clang-format (and clangd)
             clang-tools
-            # For mkwordlists.pl
-            perl
             # Nix formatter
             alejandra
           ];
