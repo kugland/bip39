@@ -44,6 +44,11 @@
             alejandra
           ];
         };
+        # Statically linked toolchain and libraries (musl on Linux):
+        #   nix develop .#static -c meson setup build-static
+        devShells.static = pkgs.pkgsStatic.mkShell {
+          inputsFrom = [(pkgs.pkgsStatic.callPackage ./package.nix {})];
+        };
       };
     };
 }
