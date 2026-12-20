@@ -2,7 +2,7 @@ all: build test
 
 build: .PHONY
 	meson setup build
-	ninja -C build
+	meson compile -C build
 
 test: build
 	./build/bip39_tests

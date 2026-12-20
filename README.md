@@ -66,8 +66,8 @@ the dependencies, run the following commands:
 
 ```bash
 meson setup build
-ninja -C build
-ninja -C build install
+meson compile -C build
+meson install -C build
 ```
 
 ### Dependencies
