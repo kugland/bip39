@@ -36,6 +36,10 @@ main(void)
     ADD_TEST(wordlist);
     ADD_TEST(bip39);
     ADD_TEST(bip39_vectors);
+    ADD_TEST(bip39_check_vectors);
+    ADD_TEST(bip39_check_separators);
+    ADD_TEST(bip39_check_auto);
+    ADD_TEST(bip39_check_errors);
     ADD_TEST(print);
 
     /* Run all tests using the CUnit Basic interface */

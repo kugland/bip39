@@ -73,6 +73,7 @@ meson install -C build
 ### Dependencies
 
 * [libsodium](https://libsodium.org/)
+* [utf8proc](https://juliastrings.github.io/utf8proc/)
 * [CUnit](https://cunit.sourceforge.net/) (for tests)
 
 ## Development

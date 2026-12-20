@@ -22,7 +22,7 @@ project_source_files = [
 
 build_args = ['-Wno-overlength-strings']
 
-project_dependencies = [ dependency('libsodium') ]
+project_dependencies = [ dependency('libsodium'), dependency('libutf8proc') ]
 
 build_args += [
     '-DPROJECT_VERSION="' + meson.project_version() + '"',

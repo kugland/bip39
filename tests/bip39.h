@@ -1,12 +1,15 @@
 #include "../src/bip39.h"
+#include "../src/wordlist.h"
 #include "vectors.h"
 
 #include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <CUnit/Basic.h>
 #include <sodium.h>
+#include <utf8proc.h>
 
 #define TEST_BIP39(bits, lang, ...)                                    \
     {                                                                  \
@@ -139,4 +142,232 @@ test__bip39_vectors(void)
 
         sodium_free(phrase);
     }
+}
+
+#define ABOUT_12                                                       \
+    "abandon abandon abandon abandon abandon abandon abandon abandon " \
+    "abandon abandon abandon about"
+
+/* Run bip39_check() on a NUL-terminated string. The call itself must
+   succeed. The result starts out invalid, so no test passes by accident. */
+static bip39_check_result_t
+check_str(const char *s, const char *lang)
+{
+    bip39_check_result_t r;
+    memset(&r, 0xff, sizeof(r));
+    CU_ASSERT_EQUAL_FATAL(bip39_check(s, strlen(s), lang, &r), 0);
+    return r;
+}
+
+/* The bit for `lang` in bip39_check_result_t.langs */
+static unsigned
+lang_bit(const char *lang)
+{
+    for (int i = 0; wordlists[i].lang != NULL; i++)
+        if (strcmp(wordlists[i].lang, lang) == 0)
+            return 1u << i;
+    CU_FAIL_FATAL("unknown language in test");
+    return 0;
+}
+
+/* Copy `phrase` into `out`, replacing each ASCII space with `sep` */
+static void
+replace_spaces(const char *phrase, const char *sep, char *out, size_t size)
+{
+    const size_t sep_len = strlen(sep);
+    size_t len = 0;
+    for (const char *p = phrase; *p != '\0'; p++) {
+        const char *add = *p == ' ' ? sep : p;
+        const size_t n = *p == ' ' ? sep_len : 1;
+        CU_ASSERT_FATAL(len + n < size);
+        memcpy(out + len, add, n);
+        len += n;
+    }
+    out[len] = '\0';
+}
+
+/* The phrase of the first test vector for `lang` */
+static const char *
+first_vector(const char *lang)
+{
+    for (size_t v = 0; v < sizeof(bip39_vectors) / sizeof(bip39_vectors[0]);
+         v++)
+        if (strcmp(bip39_vectors[v].lang, lang) == 0)
+            return bip39_vectors[v].phrase;
+    CU_FAIL_FATAL("no test vector for language");
+    return "";
+}
+
+/* Every official vector is valid: in its own language, with auto-detection,
+   and typed in composed form (NFC), as keyboards and IMEs produce it */
+static void
+test__bip39_check_vectors(void)
+{
+    CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
+
+    size_t composed_differs = 0;
+    for (size_t v = 0; v < sizeof(bip39_vectors) / sizeof(bip39_vectors[0]);
+         v++) {
+        const char *lang = bip39_vectors[v].lang;
+        const char *phrase = bip39_vectors[v].phrase;
+
+        bip39_check_result_t r = check_str(phrase, lang);
+        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+        CU_ASSERT_EQUAL(r.langs, lang_bit(lang));
+
+        r = check_str(phrase, NULL);
+        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+        CU_ASSERT_NOT_EQUAL(r.langs & lang_bit(lang), 0);
+
+        char *nfc = (char *)utf8proc_NFC((const utf8proc_uint8_t *)phrase);
+        CU_ASSERT_PTR_NOT_NULL_FATAL(nfc);
+        if (strcmp(nfc, phrase) != 0)
+            composed_differs++;
+        r = check_str(nfc, lang);
+        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+        free(nfc);
+    }
+    /* Not vacuous: NFC changes the es, fr, ja and ko vectors */
+    CU_ASSERT(composed_differs > 0);
+}
+
+/* Words may be separated by any Unicode space, tab, CR or LF */
+static void
+test__bip39_check_separators(void)
+{
+    CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
+
+    static const char *const seps[] = {
+        "\t",           /* tab */
+        "  ",           /* two spaces */
+        "\xc2\xa0",     /* U+00A0 NO-BREAK SPACE */
+        "\xe1\x9a\x80", /* U+1680 OGHAM SPACE MARK (unchanged by NFKD) */
+        "\xe2\x80\x83", /* U+2003 EM SPACE */
+        "\xe2\x80\xaf", /* U+202F NARROW NO-BREAK SPACE */
+        "\xe2\x81\x9f", /* U+205F MEDIUM MATHEMATICAL SPACE */
+        "\xe3\x80\x80", /* U+3000 IDEOGRAPHIC SPACE */
+        " \t\xe3\x80\x80 ",
+    };
+    char buf[2048];
+    bip39_check_result_t r;
+
+    for (size_t i = 0; i < sizeof(seps) / sizeof(seps[0]); i++) {
+        replace_spaces(ABOUT_12, seps[i], buf, sizeof(buf));
+        r = check_str(buf, "en");
+        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+    }
+
+    /* Leading and trailing separators, and a CR LF line ending */
+    r = check_str("  \t" ABOUT_12 " \r\n", "en");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+
+    /* Japanese with ASCII spaces (as in vectors.h) and with U+3000 */
+    const char *ja = first_vector("ja");
+    r = check_str(ja, "ja");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+    replace_spaces(ja, "\xe3\x80\x80", buf, sizeof(buf));
+    r = check_str(buf, "ja");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+}
+
+/* Auto-detection reports every language that accepts the phrase */
+static void
+test__bip39_check_auto(void)
+{
+    CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
+
+    bip39_check_result_t r = check_str(ABOUT_12, NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_EQUAL(r.langs, lang_bit("en"));
+
+    /* The all-zero 128-bit vector is the same in both Chinese lists */
+    r = check_str("的 的 的 的 的 的 的 的 的 的 的 在", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_EQUAL(r.langs, lang_bit("zh_cn") | lang_bit("zh_tw"));
+
+    /* An explicit language restricts the check to that list */
+    r = check_str("的 的 的 的 的 的 的 的 的 的 的 在", "zh_tw");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_EQUAL(r.langs, lang_bit("zh_tw"));
+}
+
+static void
+test__bip39_check_errors(void)
+{
+    CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
+
+    bip39_check_result_t r;
+
+    /* Wrong number of words; the count is reported */
+    r = check_str("", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_COUNT);
+    CU_ASSERT_EQUAL(r.position, 0);
+    r = check_str(" \t\xe3\x80\x80 ", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_COUNT);
+    CU_ASSERT_EQUAL(r.position, 0);
+    r = check_str(
+        "abandon abandon abandon abandon abandon abandon abandon "
+        "abandon abandon abandon about",
+        NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_COUNT);
+    CU_ASSERT_EQUAL(r.position, 11);
+    r = check_str(ABOUT_12 " about", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_COUNT);
+    CU_ASSERT_EQUAL(r.position, 13);
+    r = check_str(ABOUT_12 " " ABOUT_12 " about", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_COUNT);
+    CU_ASSERT_EQUAL(r.position, 25);
+
+    /* A word not in the wordlist; its 1-based position is reported */
+    r = check_str(
+        "abandon abandon abandon abandon abandon abandon zzzz "
+        "abandon abandon abandon abandon about",
+        "en");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_UNKNOWN_WORD);
+    CU_ASSERT_EQUAL(r.position, 7);
+    r = check_str(
+        "abandon abandon abandon abandon abandon abandon zzzz "
+        "abandon abandon abandon abandon about",
+        NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_UNKNOWN_WORD);
+    CU_ASSERT_EQUAL(r.position, 7);
+
+    /* Auto-detection picks the language matching the most words, so a typo
+       in word 1 is still reported at 1 (English matches 11 words; French,
+       which also has "abandon", matches 10) */
+    r = check_str(
+        "abandn abandon abandon abandon abandon abandon abandon "
+        "abandon abandon abandon abandon about",
+        NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_UNKNOWN_WORD);
+    CU_ASSERT_EQUAL(r.position, 1);
+
+    /* No case folding */
+    r = check_str(
+        "ABANDON abandon abandon abandon abandon abandon abandon "
+        "abandon abandon abandon abandon about",
+        "en");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_UNKNOWN_WORD);
+    CU_ASSERT_EQUAL(r.position, 1);
+
+    /* A Japanese phrase is not English */
+    r = check_str(first_vector("ja"), "en");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_UNKNOWN_WORD);
+    CU_ASSERT_EQUAL(r.position, 1);
+
+    /* All words known, wrong checksum (all-zero entropy needs "about") */
+    r = check_str(
+        "abandon abandon abandon abandon abandon abandon abandon "
+        "abandon abandon abandon abandon abandon",
+        "en");
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_CHECKSUM);
+
+    /* Invalid UTF-8 */
+    r = check_str("abandon \xff", NULL);
+    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_BAD_UTF8);
+
+    /* An unknown language is an error, not a result */
+    errno = 0;
+    CU_ASSERT_EQUAL(bip39_check(ABOUT_12, strlen(ABOUT_12), "xx", &r), -1);
+    CU_ASSERT_EQUAL(errno, EINVAL);
 }

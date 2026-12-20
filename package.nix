@@ -6,6 +6,7 @@
   ninja ? pkgs.ninja,
   pkg-config ? pkgs.pkg-config,
   libsodium ? pkgs.libsodium,
+  utf8proc ? pkgs.utf8proc,
   cunit ? pkgs.cunit,
 }:
 stdenv.mkDerivation {
@@ -22,7 +23,7 @@ stdenv.mkDerivation {
   };
   nativeBuildInputs = [meson ninja pkg-config];
   # CUnit is needed at configure time: meson.build always declares the tests
-  buildInputs = [libsodium cunit];
+  buildInputs = [libsodium cunit utf8proc];
   doCheck = true;
   meta = with lib; {
     description = "Command-line tool to generate BIP-0039 mnemonic phrases";
