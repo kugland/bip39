@@ -49,12 +49,11 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
     as the ideographic space (U+3000). Without **-l**, every language is
     tried.
 
-    If the phrase is valid, prints `valid (LANG)`, listing every language
-    that accepts it if there is more than one (e.g. `valid (zh_cn, zh_tw)`),
-    and exits with status 0. Otherwise, prints the reason on standard error
-    (never the words themselves) and exits with status 1. If the prompt is
-    aborted (Ctrl-C), the exit status is 130. **-b** and **-n** can't be
-    combined with **-c**.
+    If the phrase is valid, prints `valid (LANG)` and exits with status 0. A
+    phrase valid in both Chinese lists is reported as `zh_cn`. Otherwise,
+    prints the reason on standard error (never the words themselves) and
+    exits with status 1. If the prompt is aborted (Ctrl-C), the exit status
+    is 130. **-b** and **-n** can't be combined with **-c**.
 
     Warning: typing the phrase on the command line (e.g.
     `echo ... | bip39 -c`) leaves it in your shell history. Prefer the

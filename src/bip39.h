@@ -64,10 +64,11 @@ typedef enum {
 /** @brief Result of bip39_check(). */
 typedef struct {
     bip39_check_status_t status;
-    int position;   /**< BAD_COUNT: the word count. UNKNOWN_WORD: 1-based
-                         position of the first unknown word. */
-    unsigned langs; /**< OK: bit i is set if wordlists[i] accepts the
-                         phrase. */
+    int position;     /**< BAD_COUNT: the word count. UNKNOWN_WORD: 1-based
+                           position of the first unknown word. */
+    const char *lang; /**< OK: the first language in wordlists[] that
+                           accepts the phrase (zh_cn for a phrase valid in
+                           both Chinese lists). */
 } bip39_check_result_t;
 
 /**

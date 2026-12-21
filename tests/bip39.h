@@ -159,17 +159,6 @@ check_str(const char *s, const char *lang)
     return r;
 }
 
-/* The bit for `lang` in bip39_check_result_t.langs */
-static unsigned
-lang_bit(const char *lang)
-{
-    for (int i = 0; wordlists[i].lang != NULL; i++)
-        if (strcmp(wordlists[i].lang, lang) == 0)
-            return 1u << i;
-    CU_FAIL_FATAL("unknown language in test");
-    return 0;
-}
-
 /* Copy `phrase` into `out`, replacing each ASCII space with `sep` */
 static void
 replace_spaces(const char *phrase, const char *sep, char *out, size_t size)
@@ -212,12 +201,18 @@ test__bip39_check_vectors(void)
         const char *phrase = bip39_vectors[v].phrase;
 
         bip39_check_result_t r = check_str(phrase, lang);
-        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
-        CU_ASSERT_EQUAL(r.langs, lang_bit(lang));
+        CU_ASSERT_EQUAL_FATAL(r.status, BIP39_CHECK_OK);
+        CU_ASSERT_STRING_EQUAL(r.lang, lang);
 
+        /* Auto-detection finds the same language, except that a phrase valid
+           in both Chinese lists is reported as zh_cn */
+        const char *expected = lang;
+        if (strcmp(lang, "zh_tw") == 0
+            && check_str(phrase, "zh_cn").status == BIP39_CHECK_OK)
+            expected = "zh_cn";
         r = check_str(phrase, NULL);
-        CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
-        CU_ASSERT_NOT_EQUAL(r.langs & lang_bit(lang), 0);
+        CU_ASSERT_EQUAL_FATAL(r.status, BIP39_CHECK_OK);
+        CU_ASSERT_STRING_EQUAL(r.lang, expected);
 
         char *nfc = (char *)utf8proc_NFC((const utf8proc_uint8_t *)phrase);
         CU_ASSERT_PTR_NOT_NULL_FATAL(nfc);
@@ -275,25 +270,26 @@ test__bip39_check_separators(void)
     CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
 }
 
-/* Auto-detection reports every language that accepts the phrase */
+/* Auto-detection reports the first language that accepts the phrase */
 static void
 test__bip39_check_auto(void)
 {
     CU_ASSERT_NOT_EQUAL_FATAL(sodium_init(), -1);
 
     bip39_check_result_t r = check_str(ABOUT_12, NULL);
-    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
-    CU_ASSERT_EQUAL(r.langs, lang_bit("en"));
+    CU_ASSERT_EQUAL_FATAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_STRING_EQUAL(r.lang, "en");
 
-    /* The all-zero 128-bit vector is the same in both Chinese lists */
+    /* The all-zero 128-bit vector is the same in both Chinese lists, and is
+       reported as Simplified Chinese */
     r = check_str("的 的 的 的 的 的 的 的 的 的 的 在", NULL);
-    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
-    CU_ASSERT_EQUAL(r.langs, lang_bit("zh_cn") | lang_bit("zh_tw"));
+    CU_ASSERT_EQUAL_FATAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_STRING_EQUAL(r.lang, "zh_cn");
 
     /* An explicit language restricts the check to that list */
     r = check_str("的 的 的 的 的 的 的 的 的 的 的 在", "zh_tw");
-    CU_ASSERT_EQUAL(r.status, BIP39_CHECK_OK);
-    CU_ASSERT_EQUAL(r.langs, lang_bit("zh_tw"));
+    CU_ASSERT_EQUAL_FATAL(r.status, BIP39_CHECK_OK);
+    CU_ASSERT_STRING_EQUAL(r.lang, "zh_tw");
 }
 
 static void

@@ -26,7 +26,6 @@ SOFTWARE.
 #include "input.h"
 #include "opts.h"
 #include "print.h"
-#include "wordlist.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,22 +75,13 @@ check_mnemonic(const opts_t *opts)
     }
 
     switch (res.status) {
-    case BIP39_CHECK_OK: {
-        const char *sep = "";
-        fputs("valid (", stdout);
-        for (int i = 0; wordlists[i].lang != NULL; i++) {
-            if (res.langs & (1u << i)) {
-                printf("%s%s", sep, wordlists[i].lang);
-                sep = ", ";
-            }
-        }
-        fputs(")\n", stdout);
+    case BIP39_CHECK_OK:
+        printf("valid (%s)\n", res.lang);
         if (fflush(stdout) == EOF || ferror(stdout))
             perror("bip39");
         else
             ret = EXIT_SUCCESS;
         break;
-    }
     case BIP39_CHECK_BAD_UTF8:
         fputs("bip39: input is not valid UTF-8\n", stderr);
         break;

@@ -249,9 +249,11 @@ bip39_check(const char *mnemonic, size_t len, const char *lang,
         return -1;
     }
 
-    /* Try each candidate language. If none accepts the phrase, report the
-       first unknown word of the language that matched the most words
-       (ties go to the first in wordlists[]). */
+    /* Try each candidate language and stop at the first that accepts the
+       phrase. wordlists[] lists zh_cn before zh_tw, so a phrase valid in both
+       Chinese lists is reported as zh_cn. If none accepts it, report the
+       first unknown word of the language that matched the most words (ties
+       go to the first in wordlists[]). */
     bool all_found = false;
     int best_found = -1, best_missing = 0;
     for (int i = 0; wordlists[i].lang != NULL; i++) {
@@ -263,17 +265,19 @@ bip39_check(const char *mnemonic, size_t len, const char *lang,
                                      &valid, &missing);
         if (found == count) {
             all_found = true;
-            if (valid)
-                res->langs |= 1u << i;
+            if (valid) {
+                res->lang = wordlists[i].lang;
+                break;
+            }
         } else if (found > best_found) {
             best_found = found;
             best_missing = missing;
         }
     }
 
-    if (res->langs == 0 && all_found) {
+    if (res->lang == NULL && all_found) {
         res->status = BIP39_CHECK_BAD_CHECKSUM;
-    } else if (res->langs == 0) {
+    } else if (res->lang == NULL) {
         res->status = BIP39_CHECK_UNKNOWN_WORD;
         res->position = best_missing;
     }
