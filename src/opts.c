@@ -31,10 +31,12 @@ SOFTWARE.
 #include <unistd.h>
 
 const char *help_message
-    = "bip39 - A command-line tool to generate BIP-0039 mnemonic phrases.\n"
+    = "bip39 - A command-line tool to generate and check BIP-0039 mnemonic\n"
+      "phrases.\n"
       "\n"
       "USAGE\n"
       "    bip39 [OPTIONS]\n"
+      "    bip39 -c [-l LANG]\n"
       "\n"
       "OPTIONS\n"
       "    -b BITS   Number of entropy bits.  Default: 128.\n"
@@ -45,9 +47,16 @@ const char *help_message
       "              'es' (Spanish), 'fr' (French), 'it' (Italian),\n"
       "              'ja' (Japanese), 'ko' (Korean), 'pt' (Portuguese),\n"
       "              'zh_cn' (Simplified Chinese), and 'zh_tw'\n"
-      "              (Traditional Chinese).\n"
+      "              (Traditional Chinese).  With -c, only this\n"
+      "              language is checked.\n"
       "\n"
       "    -n        Add a number to each word in the mnemonic phrase.\n"
+      "\n"
+      "    -c        Check a mnemonic phrase instead of generating one.\n"
+      "              It is read from the terminal, without echo, or from\n"
+      "              standard input (only its first line is read).\n"
+      "              Without -l, every language is tried.  Exits with\n"
+      "              0 if the phrase is valid.\n"
       "\n"
       "    -h        Show help message and exit.\n"
       "\n"
@@ -76,12 +85,15 @@ void
 opts_from_cmdline(int argc, char *argv[], opts_t *opts)
 {
     int opt, i;
+    bool bits_given = false;
 
     opts->bits = OPTS_DEFAULT_BITS;
     opts->lang = OPTS_DEFAULT_LANG;
     opts->numbered = OPTS_DEFAULT_NUMBERED;
+    opts->check = false;
+    opts->lang_given = false;
 
-    while ((opt = getopt(argc, argv, "b:l:nhV")) != -1) {
+    while ((opt = getopt(argc, argv, "b:l:nchV")) != -1) {
         switch (opt) {
         case 'b':
             for (i = 0; valid_bits[i][0] != '\0'; i++)
@@ -90,6 +102,7 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
             if (valid_bits[i][0] == '\0')
                 goto invalid;
             opts->bits = atoi(optarg);
+            bits_given = true;
             break;
         case 'l':
             opts->lang = optarg;
@@ -98,9 +111,13 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
                     break;
             if (wordlists[i].lang == NULL)
                 goto invalid;
+            opts->lang_given = true;
             break;
         case 'n':
             opts->numbered = true;
+            break;
+        case 'c':
+            opts->check = true;
             break;
         case 'h':
             fputs(help_message, stdout);
@@ -115,6 +132,11 @@ opts_from_cmdline(int argc, char *argv[], opts_t *opts)
     if (optind < argc) {
         fprintf(stderr, "%s: unexpected argument -- '%s'.\n", "bip39",
                 argv[optind]);
+        goto usage;
+    }
+    if (opts->check && (bits_given || opts->numbered)) {
+        fprintf(stderr, "%s: options '-b' and '-n' cannot be used with '-c'.\n",
+                "bip39");
         goto usage;
     }
     optind = 1;

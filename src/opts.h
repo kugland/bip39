@@ -33,9 +33,11 @@ SOFTWARE.
 
 /** @brief Command line options. */
 typedef struct {
-    int bits;      /**< Number of entropy bits. */
-    char *lang;    /**< Language of the wordlist to use. */
-    bool numbered; /**< Whether the words are numbered */
+    int bits;        /**< Number of entropy bits. */
+    char *lang;      /**< Language of the wordlist to use. */
+    bool numbered;   /**< Whether the words are numbered */
+    bool check;      /**< Check a mnemonic instead of generating one. */
+    bool lang_given; /**< Whether ‘-l’ was given. */
 } opts_t;
 
 /**
