@@ -28,13 +28,11 @@ SOFTWARE.
 #include <signal.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <string.h>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
 #include <sodium.h>
-#include <sys/ioctl.h>
 
 static bool
 is_continuation(unsigned char c)
@@ -48,41 +46,6 @@ emit(input_state_t *st, const char *s, size_t n)
     st->echo(st->echo_ctx, s, n);
 }
 
-/* Whether the prompt and the stars exactly fill whole rows, i.e. the cursor
-   is at column 0 of the row after the last star */
-static bool
-at_row_start(const input_state_t *st)
-{
-    return st->width > 0 && (st->prompt_len + st->stars) % st->width == 0;
-}
-
-static void
-add_star(input_state_t *st)
-{
-    st->stars++;
-    emit(st, "*", 1);
-    /* After a character in the last column, some terminals wait to wrap and
-       others have already wrapped. Printing a space and backing over it puts
-       every terminal at column 0 of the next row. */
-    if (at_row_start(st))
-        emit(st, " \b", 2);
-}
-
-static void
-erase_star(input_state_t *st)
-{
-    if (at_row_start(st)) {
-        /* The star is in the last column of the row above */
-        char seq[32];
-        const int n
-            = snprintf(seq, sizeof(seq), "\x1b[A\x1b[%zuG\x1b[K", st->width);
-        emit(st, seq, (size_t)n);
-    } else {
-        emit(st, "\b \b", 3);
-    }
-    st->stars--;
-}
-
 static void
 append(input_state_t *st, unsigned char c)
 {
@@ -92,8 +55,6 @@ append(input_state_t *st, unsigned char c)
         return;
     }
     st->buf[st->len++] = (char)c;
-    if (!is_continuation(c))
-        add_star(st);
 }
 
 /* Remove the last code point (a lead byte and its continuation bytes) and
@@ -104,32 +65,26 @@ drop_code_point(input_state_t *st)
     const size_t old_len = st->len;
     while (st->len > 0 && is_continuation((unsigned char)st->buf[st->len - 1]))
         st->len--;
-    if (st->len > 0) {
+    if (st->len > 0)
         st->len--;
-        erase_star(st);
-    }
     sodium_memzero(st->buf + st->len, old_len - st->len);
 }
 
 static void
 clear_line(input_state_t *st)
 {
-    while (st->stars > 0) erase_star(st);
     sodium_memzero(st->buf, st->len);
     st->len = 0;
     st->overflow = false;
 }
 
 void
-input_init(input_state_t *st, char *buf, size_t cap, size_t width,
-           size_t prompt_len, input_echo_fn echo, void *echo_ctx)
+input_init(input_state_t *st, char *buf, size_t cap, input_echo_fn echo,
+           void *echo_ctx)
 {
-    *st = (input_state_t) { .buf = buf,
-                            .cap = cap,
-                            .width = width,
-                            .prompt_len = prompt_len,
-                            .echo = echo,
-                            .echo_ctx = echo_ctx };
+    *st = (input_state_t) {
+        .buf = buf, .cap = cap, .echo = echo, .echo_ctx = echo_ctx
+    };
 }
 
 input_action_t
@@ -207,7 +162,7 @@ read_byte(int fd, unsigned char *c)
 }
 
 /* input_echo_fn writing to the fd pointed to by ctx. Errors are ignored:
-   the echo is cosmetic. */
+   the output is cosmetic. */
 static void
 write_echo(void *ctx, const char *s, size_t n)
 {
@@ -277,7 +232,8 @@ restore_signals(const struct sigaction old[N_CAUGHT])
         sigaction(caught_signals[i], &old[i], NULL);
 }
 
-/* Read with a masked prompt: `in` is the terminal, `out` gets the echo */
+/* Read with a prompt and no echo: `in` is the terminal, `out` gets the
+   prompt */
 static input_read_t
 read_tty(int in, int out, char *buf, size_t cap, size_t *len)
 {
@@ -307,13 +263,8 @@ read_tty(int in, int out, char *buf, size_t cap, size_t *len)
         return INPUT_READ_ERROR;
     }
 
-    size_t width = 0;
-    struct winsize ws;
-    if (ioctl(out, TIOCGWINSZ, &ws) == 0)
-        width = ws.ws_col;
-
     input_state_t st;
-    input_init(&st, buf, cap, width, strlen(INPUT_PROMPT), write_echo, &out);
+    input_init(&st, buf, cap, write_echo, &out);
     write_echo(&out, INPUT_PROMPT, strlen(INPUT_PROMPT));
     write_echo(&out, PASTE_ON, strlen(PASTE_ON));
 

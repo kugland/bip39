@@ -41,22 +41,19 @@ typedef enum {
     INPUT_ABORT,    /**< Ctrl-C, or Ctrl-D on empty input. */
 } input_action_t;
 
-/** @brief Receives echo output (stars and cursor movement). */
+/** @brief Receives terminal output (the final line break, or a bell). */
 typedef void (*input_echo_fn)(void *ctx, const char *s, size_t n);
 
-/** @brief State of the masked line editor. */
+/** @brief State of the no-echo line editor. */
 typedef struct {
     char *buf;          /**< Bytes typed so far (not NUL-terminated). */
     size_t cap;         /**< Size of buf. */
     size_t len;         /**< Bytes in buf. */
-    size_t stars;       /**< Stars on screen: one per code point. */
     bool overflow;      /**< Input was dropped because buf was full. */
     int esc;            /**< 0: normal, 1: after ESC, 2: in CSI/SS3. */
     char csi[8];        /**< Parameter bytes of the CSI being read. */
     size_t csi_len;     /**< Bytes in csi (extra ones are dropped). */
     bool paste;         /**< Inside a bracketed paste: Enter is a space. */
-    size_t width;       /**< Terminal width in columns, 0 if unknown. */
-    size_t prompt_len;  /**< Columns taken by the prompt. */
     input_echo_fn echo; /**< Where echo output goes. */
     void *echo_ctx;     /**< Passed to echo. */
 } input_state_t;
@@ -65,23 +62,22 @@ typedef struct {
 
     @brief Start editing a line.
 
-    @param st         The state to initialize.
-    @param buf        Where the input goes.
-    @param cap        Size of buf.
-    @param width      Terminal width in columns, or 0 if unknown.
-    @param prompt_len Columns taken by the prompt (already printed).
-    @param echo       Called with the bytes to show on the terminal.
-    @param echo_ctx   Passed to echo.
+    @param st       The state to initialize.
+    @param buf      Where the input goes.
+    @param cap      Size of buf.
+    @param echo     Called with the bytes to show on the terminal.
+    @param echo_ctx Passed to echo.
 
 */
-void input_init(input_state_t *st, char *buf, size_t cap, size_t width,
-                size_t prompt_len, input_echo_fn echo, void *echo_ctx);
+void input_init(input_state_t *st, char *buf, size_t cap, input_echo_fn echo,
+                void *echo_ctx);
 
 /**
 
     @brief Process one byte typed by the user.
 
-    Printable bytes are stored, and one '*' is echoed per code point.
+    Printable bytes are stored without being echoed, so nothing on screen
+    shows how long the input is.
     Backspace (DEL or Ctrl-H) removes the last code point, Ctrl-U clears the
     line, Enter finishes, Ctrl-C aborts, and Ctrl-D aborts on empty input.
     Escape sequences and other control characters are ignored; tab is kept.
@@ -106,13 +102,13 @@ typedef enum {
 
     @brief Read a mnemonic phrase.
 
-    If stdin is a terminal, prompts on the controlling terminal and echoes
-    '*' for each character typed (see input_feed()). The terminal settings
+    If stdin is a terminal, prompts on the controlling terminal and reads
+    without echoing what is typed (see input_feed()). The terminal settings
     are restored before returning, and also if SIGHUP, SIGINT or SIGTERM
     arrives meanwhile, in which case the buffer is wiped and the signal is
     raised again. Bracketed paste is enabled while prompting, so a multi-line
     paste is joined with spaces on terminals that support it. Otherwise reads
-   one line from stdin, without a prompt, dropping the line ending.
+    one line from stdin, without a prompt, dropping the line ending.
 
     @param buf Where the phrase goes (not NUL-terminated).
     @param cap Size of buf.

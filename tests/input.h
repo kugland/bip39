@@ -42,18 +42,18 @@ test__input_typing(void)
     char buf[64];
     echo_capture_t e = { .n = 0 };
     input_state_t st;
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
 
-    /* One star per code point, however many bytes it takes ("ab" + が) */
+    /* Nothing is echoed ("ab" + が) */
     CU_ASSERT_EQUAL(feed(&st, "ab\xe3\x81\x8c"), INPUT_CONTINUE);
-    CU_ASSERT_STRING_EQUAL(e.s, "***");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 5);
     CU_ASSERT_EQUAL(memcmp(buf, "ab\xe3\x81\x8c", 5), 0);
 
     /* Tab is kept (it separates words); other control characters are not */
     echo_reset(&e);
     feed(&st, "\t\x01\x02");
-    CU_ASSERT_STRING_EQUAL(e.s, "*");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 6);
     CU_ASSERT_EQUAL(buf[5], '\t');
 
@@ -73,7 +73,7 @@ test__input_typing(void)
 
     /* ... and typing goes on normally after them */
     feed(&st, "c");
-    CU_ASSERT_STRING_EQUAL(e.s, "*");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 7);
     CU_ASSERT_EQUAL(buf[6], 'c');
 }
@@ -85,14 +85,14 @@ test__input_editing(void)
     char buf[64];
     echo_capture_t e = { .n = 0 };
     input_state_t st;
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
 
-    /* Backspace removes a whole code point, erases one star, and wipes
-       the removed bytes */
+    /* Backspace removes a whole code point, silently, and wipes the removed
+       bytes */
     feed(&st, "a\xe3\x81\x8c");
     echo_reset(&e);
     CU_ASSERT_EQUAL(feed(&st, "\x7f"), INPUT_CONTINUE);
-    CU_ASSERT_STRING_EQUAL(e.s, "\b \b");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 1);
     CU_ASSERT_EQUAL(buf[0], 'a');
     CU_ASSERT_EQUAL(memcmp(buf + 1, zeros, 3), 0);
@@ -100,7 +100,7 @@ test__input_editing(void)
     /* Ctrl-H is a backspace too */
     echo_reset(&e);
     feed(&st, "\x08");
-    CU_ASSERT_STRING_EQUAL(e.s, "\b \b");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 0);
 
     /* Backspace on empty input does nothing */
@@ -109,11 +109,11 @@ test__input_editing(void)
     CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 0);
 
-    /* Ctrl-U erases every star and wipes the buffer */
+    /* Ctrl-U silently wipes the buffer */
     feed(&st, "xy\xe3\x81\x8c");
     echo_reset(&e);
     feed(&st, "\x15");
-    CU_ASSERT_STRING_EQUAL(e.s, "\b \b\b \b\b \b");
+    CU_ASSERT_STRING_EQUAL(e.s, "");
     CU_ASSERT_EQUAL(st.len, 0);
     CU_ASSERT_EQUAL(memcmp(buf, zeros, 5), 0);
 }
@@ -126,22 +126,22 @@ test__input_finish(void)
     input_state_t st;
 
     /* Enter (CR or LF) finishes */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "ab\r"), INPUT_DONE);
-    CU_ASSERT_STRING_EQUAL(e.s, "**\n");
+    CU_ASSERT_STRING_EQUAL(e.s, "\n");
     CU_ASSERT_EQUAL(st.len, 2);
 
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "ab\n"), INPUT_DONE);
 
     /* Ctrl-C aborts */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "ab\x03"), INPUT_ABORT);
 
     /* Ctrl-D aborts on empty input, and is ignored otherwise */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "\x04"), INPUT_ABORT);
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "a\x04"), INPUT_CONTINUE);
     CU_ASSERT_EQUAL(st.len, 1);
 }
@@ -154,9 +154,9 @@ test__input_overflow(void)
     input_state_t st;
 
     /* Bytes past the end are dropped with a bell, and the flag is set */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "abcde"), INPUT_CONTINUE);
-    CU_ASSERT_STRING_EQUAL(e.s, "****\a");
+    CU_ASSERT_STRING_EQUAL(e.s, "\a");
     CU_ASSERT_EQUAL(st.len, 4);
     CU_ASSERT_TRUE(st.overflow);
     CU_ASSERT_EQUAL(memcmp(buf, "abcd", 4), 0);
@@ -167,46 +167,10 @@ test__input_overflow(void)
 
     /* Ctrl-U starts over and clears the flag */
     echo_reset(&e);
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     feed(&st, "abcde\x15");
     CU_ASSERT_FALSE(st.overflow);
     CU_ASSERT_EQUAL(st.len, 0);
-}
-
-static void
-test__input_wrap(void)
-{
-    char buf[64];
-    echo_capture_t e = { .n = 0 };
-    input_state_t st;
-
-    /* 10 columns, 7 taken by the prompt: the 3rd star fills the row, and a
-       space + backspace forces the wrap */
-    input_init(&st, buf, sizeof(buf), 10, 7, capture_echo, &e);
-    feed(&st, "ab");
-    CU_ASSERT_STRING_EQUAL(e.s, "**");
-    echo_reset(&e);
-    feed(&st, "c");
-    CU_ASSERT_STRING_EQUAL(e.s, "* \b");
-
-    /* Erasing it goes up a row, to the last column, and clears it */
-    echo_reset(&e);
-    feed(&st, "\x7f");
-    CU_ASSERT_STRING_EQUAL(e.s, "\x1b[A\x1b[10G\x1b[K");
-
-    /* The star before it is on the same row as the cursor */
-    echo_reset(&e);
-    feed(&st, "\x7f");
-    CU_ASSERT_STRING_EQUAL(e.s, "\b \b");
-
-    /* Unknown width: no forced wrap, always \b \b */
-    echo_reset(&e);
-    input_init(&st, buf, sizeof(buf), 0, 7, capture_echo, &e);
-    feed(&st, "abc");
-    CU_ASSERT_STRING_EQUAL(e.s, "***");
-    echo_reset(&e);
-    feed(&st, "\x7f");
-    CU_ASSERT_STRING_EQUAL(e.s, "\b \b");
 }
 
 /* Bracketed paste: line breaks inside a paste become spaces instead of
@@ -219,7 +183,7 @@ test__input_paste(void)
     input_state_t st;
 
     /* A multi-line paste is joined with spaces, and Enter afterwards ends */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st,
                          "\x1b"
                          "[200~"
@@ -230,15 +194,14 @@ test__input_paste(void)
     CU_ASSERT_FALSE(st.paste);
     CU_ASSERT_EQUAL(st.len, 15);
     CU_ASSERT_EQUAL(memcmp(buf, "abandon about  ", 15), 0);
-    CU_ASSERT_EQUAL(st.stars, 15);
     CU_ASSERT_EQUAL(feed(&st, "\r"), INPUT_DONE);
 
     /* Outside a paste, LF still finishes */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st, "a\n"), INPUT_DONE);
 
     /* An unrelated CSI with parameters is swallowed */
-    input_init(&st, buf, sizeof(buf), 0, 0, capture_echo, &e);
+    input_init(&st, buf, sizeof(buf), capture_echo, &e);
     CU_ASSERT_EQUAL(feed(&st,
                          "\x1b"
                          "[1;5C"),

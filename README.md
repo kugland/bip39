@@ -43,11 +43,10 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
     Check a mnemonic phrase instead of generating one: every word must be in
     the word list, and the checksum must be valid.
 
-    The phrase is read from the terminal, showing `*` for each character
-    typed, or from standard input if it is not a terminal (only the first
-    line is read). Words may be separated by any Unicode white space, such
-    as the ideographic space (U+3000). Without **-l**, every language is
-    tried.
+    The phrase is read from the terminal without echo, or from standard
+    input if it is not a terminal (only the first line is read). Words may
+    be separated by any Unicode white space, such as the ideographic space
+    (U+3000). Without **-l**, every language is tried.
 
     If the phrase is valid, prints `valid (LANG)` and exits with status 0. A
     phrase valid in both Chinese lists is reported as `zh_cn`. Otherwise,

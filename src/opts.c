@@ -53,7 +53,7 @@ const char *help_message
       "    -n        Add a number to each word in the mnemonic phrase.\n"
       "\n"
       "    -c        Check a mnemonic phrase instead of generating one.\n"
-      "              It is read from the terminal, shown as '*', or from\n"
+      "              It is read from the terminal, without echo, or from\n"
       "              standard input (only its first line is read).\n"
       "              Without -l, every language is tried.  Exits with\n"
       "              0 if the phrase is valid.\n"

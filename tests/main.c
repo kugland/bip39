@@ -45,7 +45,6 @@ main(void)
     ADD_TEST(input_editing);
     ADD_TEST(input_finish);
     ADD_TEST(input_overflow);
-    ADD_TEST(input_wrap);
     ADD_TEST(input_paste);
     ADD_TEST(print);
 
