@@ -48,6 +48,10 @@ https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki).
     be separated by any Unicode white space, such as the ideographic space
     (U+3000). Without **-l**, every language is tried.
 
+    If you type with an input method (IME), as is usual for Japanese or
+    Chinese, the terminal or the IME may still show each word while you
+    compose it, and the IME may remember it. **bip39** can't prevent this.
+
     If the phrase is valid, prints `valid (LANG)` and exits with status 0. A
     phrase valid in both Chinese lists is reported as `zh_cn`. Otherwise,
     prints the reason on standard error (never the words themselves) and
