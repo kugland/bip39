@@ -82,3 +82,63 @@ test__opts(void)
         CU_ASSERT_EQUAL(option_exit_status("-V", "/dev/full"), EXIT_FAILURE);
     }
 }
+
+/* Parse `argv` in a child process with stderr silenced. Returns the child's
+   exit status: 0 if opts_from_cmdline() returned, otherwise the status it
+   exited with (-1 if the child didn't exit normally). */
+static int
+args_exit_status(int argc, char *argv[])
+{
+    fflush(stdout);
+    fflush(stderr);
+    pid_t pid = fork();
+    CU_ASSERT_FATAL(pid != -1);
+    if (pid == 0) {
+        int null = open("/dev/null", O_WRONLY);
+        if (null == -1 || dup2(null, STDERR_FILENO) == -1)
+            _exit(127);
+        opts_t opts;
+        opts_from_cmdline(argc, argv, &opts);
+        _exit(0);
+    }
+    int status;
+    CU_ASSERT_FATAL(waitpid(pid, &status, 0) == pid);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void
+test__opts_check(void)
+{
+    opts_t o;
+
+    opts_from_cmdline(1, (char *[]) { "bip39", NULL }, &o);
+    CU_ASSERT_FALSE(o.check);
+    CU_ASSERT_FALSE(o.lang_given);
+
+    opts_from_cmdline(2, (char *[]) { "bip39", "-c", NULL }, &o);
+    CU_ASSERT_TRUE(o.check);
+    CU_ASSERT_FALSE(o.lang_given);
+
+    opts_from_cmdline(4, (char *[]) { "bip39", "-c", "-l", "ja", NULL }, &o);
+    CU_ASSERT_TRUE(o.check);
+    CU_ASSERT_TRUE(o.lang_given);
+    CU_ASSERT_STRING_EQUAL(o.lang, "ja");
+
+    /* -l is recorded without -c too */
+    opts_from_cmdline(3, (char *[]) { "bip39", "-l", "en", NULL }, &o);
+    CU_ASSERT_FALSE(o.check);
+    CU_ASSERT_TRUE(o.lang_given);
+
+    /* -b and -n only make sense when generating */
+    CU_ASSERT_EQUAL(
+        args_exit_status(4, (char *[]) { "bip39", "-c", "-b", "256", NULL }),
+        EXIT_FAILURE);
+    CU_ASSERT_EQUAL(
+        args_exit_status(3, (char *[]) { "bip39", "-c", "-n", NULL }),
+        EXIT_FAILURE);
+    CU_ASSERT_EQUAL(
+        args_exit_status(3, (char *[]) { "bip39", "-n", "-c", NULL }),
+        EXIT_FAILURE);
+    CU_ASSERT_EQUAL(
+        args_exit_status(4, (char *[]) { "bip39", "-c", "-l", "en", NULL }), 0);
+}

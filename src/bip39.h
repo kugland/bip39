@@ -52,4 +52,45 @@ SOFTWARE.
 const char **bip39_phrase(size_t ent_bits, const char *lang,
                           const uint8_t *ent);
 
+/** @brief Outcome of bip39_check(). */
+typedef enum {
+    BIP39_CHECK_OK,           /**< Valid in at least one language. */
+    BIP39_CHECK_BAD_UTF8,     /**< The input is not valid UTF-8. */
+    BIP39_CHECK_BAD_COUNT,    /**< Not 12, 15, 18, 21 or 24 words. */
+    BIP39_CHECK_UNKNOWN_WORD, /**< A word is not in the wordlist. */
+    BIP39_CHECK_BAD_CHECKSUM, /**< Every word is known; checksum is wrong. */
+} bip39_check_status_t;
+
+/** @brief Result of bip39_check(). */
+typedef struct {
+    bip39_check_status_t status;
+    int position;     /**< BAD_COUNT: the word count. UNKNOWN_WORD: 1-based
+                           position of the first unknown word. */
+    const char *lang; /**< OK: the first language in wordlists[] that
+                           accepts the phrase (zh_cn for a phrase valid in
+                           both Chinese lists). */
+} bip39_check_result_t;
+
+/**
+
+    @brief Check a BIP-0039 mnemonic phrase.
+
+    The phrase is normalized to NFKD, so composed and decomposed input both
+    match. Words are separated by any Unicode white space. A NUL byte in the
+    input is reported as BIP39_CHECK_BAD_UTF8. Every word must be in the
+    wordlist, and the checksum must be valid.
+
+    @param mnemonic The phrase, in UTF-8 (need not be NUL-terminated).
+    @param len      Length of the phrase in bytes.
+    @param lang     The language to check, or NULL to try every language.
+    @param res      Filled in with the result.
+
+    @return 0 if `res` was filled in, or -1 on error (errno is EINVAL for an
+            unknown language, or ENOMEM on allocation failure). An invalid
+            phrase is not an error: it returns 0 and says why in `res`.
+
+*/
+int bip39_check(const char *mnemonic, size_t len, const char *lang,
+                bip39_check_result_t *res);
+
 #endif /* BIP39_BIP39_H */

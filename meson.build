@@ -10,6 +10,8 @@ project_source_files = [
     'src/bip39.h',
     'src/bits.c',
     'src/bits.h',
+    'src/input.c',
+    'src/input.h',
     'src/main.c',
     'src/opts.c',
     'src/opts.h',
@@ -22,7 +24,7 @@ project_source_files = [
 
 build_args = ['-Wno-overlength-strings']
 
-project_dependencies = [ dependency('libsodium') ]
+project_dependencies = [ dependency('libsodium'), dependency('libutf8proc') ]
 
 build_args += [
     '-DPROJECT_VERSION="' + meson.project_version() + '"',
@@ -39,6 +41,7 @@ project_target = executable(
 tests_source_files = project_source_files + [
     'tests/bip39.h',
     'tests/bits.h',
+    'tests/input.h',
     'tests/main.c',
     'tests/opts.h',
     'tests/print.h',
@@ -56,3 +59,6 @@ tests_target = executable(
 )
 
 test('basic', tests_target)
+
+test('check-cli', find_program('sh'),
+     args : [files('tests/check-cli.sh'), project_target])
